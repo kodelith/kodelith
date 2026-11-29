@@ -3624,26 +3624,20 @@ async function sendAiMessage(event) {
       }
 
       const orbitCommands = [
-        { name:"Check project for problems", group:"Diagnostics", shortcut:"", run:() => runProjectChecks() },
-        { name:"New project", group:"Projects", shortcut:"", run:() => document.getElementById("newProjectButton").click() },
-        { name:"Create file", group:"Files", shortcut:"", run:() => document.getElementById("newFileButton").click() },
+        { name:"Command Palette", group:"General", shortcut:"⌘ ⇧ P", run:() => openCommandPalette() },
+        { name:"Create file", group:"Files", shortcut:"⌘ N", run:() => document.getElementById("newFileButton").click() },
         { name:"Save current file", group:"Editor", shortcut:"⌘ S", run:() => { saveEditorValue(); saveState(); showToast("Saved."); } },
         { name:"Run preview", group:"Preview", shortcut:"⌘ Enter", run:() => { saveEditorValue(); buildPreview(); showToast("Preview refreshed."); } },
-        { name:"Format code", group:"Editor", shortcut:"", run:() => formatCurrentCode() },
-        { name:"Open AI", group:"AI", shortcut:"", run:() => showAiPanel() },
-        { name:"Toggle preview", group:"Layout", shortcut:"", run:() => document.getElementById("previewToggle").click() },
-        { name:"Export project ZIP", group:"Projects", shortcut:"", run:() => exportProject() },
+        { name:"Format code", group:"Editor", shortcut:"⌥ ⇧ F", run:() => formatCurrentCode() },
+        { name:"Toggle preview", group:"Layout", shortcut:"⌘ ⇧ V", run:() => document.getElementById("previewToggle").click() },
         { name:"Undo", group:"Editor", shortcut:"⌘ Z", run:() => undoOrbit() },
         { name:"Redo", group:"Editor", shortcut:"⌘ ⇧ Z", run:() => redoOrbit() },
-        { name:"Toggle dark/light theme", group:"Appearance", shortcut:"", run:() => themeToggle.click() },
-        { name:"Toggle terminal", group:"Panel", shortcut:"Ctrl/⌘ + backtick", run:() => elements.terminalPanel.hidden ? openTerminal() : closeTerminal() },
-        { name:"Open profile", group:"Account", shortcut:"", run:() => openProfile() },
-        { name:"Focus code editor", group:"Editor", shortcut:"", run:() => elements.editor.focus() }
+        { name:"Toggle terminal", group:"Panel", shortcut:"⌘ \\u0060", run:() => elements.terminalPanel.hidden ? openTerminal() : closeTerminal() }
       ];
 
       function renderCommandResults() {
         const query = elements.commandSearch.value.trim().toLowerCase();
-        const matches = orbitCommands.filter(command => (command.name + " " + command.group).toLowerCase().includes(query));
+        const matches = orbitCommands.filter(command => command.shortcut && (command.name + " " + command.shortcut).toLowerCase().includes(query));
         elements.commandResults.replaceChildren();
         if (!matches.length) {
           const empty = document.createElement("div");
@@ -3659,7 +3653,7 @@ async function sendAiMessage(event) {
           const name = document.createElement("span");
           name.textContent = command.name;
           const detail = document.createElement("small");
-          detail.textContent = command.shortcut || command.group;
+          detail.textContent = command.shortcut;
           button.append(name, detail);
           button.addEventListener("click", () => {
             closeCommandPalette();
@@ -5517,6 +5511,21 @@ async function sendAiMessage(event) {
           event.preventDefault();
           saveEditorValue();
           buildPreview();
+        }
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n") {
+          event.preventDefault();
+          document.getElementById("newFileButton").click();
+          return;
+        }
+        if (event.altKey && event.shiftKey && event.key.toLowerCase() === "f") {
+          event.preventDefault();
+          formatCurrentCode();
+          return;
+        }
+        if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "v") {
+          event.preventDefault();
+          document.getElementById("previewToggle").click();
+          return;
         }
         if ((event.metaKey || event.ctrlKey) && event.key === "`") {event.preventDefault();elements.terminalPanel.hidden ? openTerminal() : closeTerminal();}
         if (event.key === "Escape" && !elements.profileEditBackdrop.hidden) elements.profileEditBackdrop.hidden = true;

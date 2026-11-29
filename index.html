@@ -3632,7 +3632,7 @@ async function sendAiMessage(event) {
         { name:"Toggle preview", group:"Layout", shortcut:"⌘ ⇧ V", run:() => document.getElementById("previewToggle").click() },
         { name:"Undo", group:"Editor", shortcut:"⌘ Z", run:() => undoOrbit() },
         { name:"Redo", group:"Editor", shortcut:"⌘ ⇧ Z", run:() => redoOrbit() },
-        { name:"Toggle terminal", group:"Panel", shortcut:"⌘ \\u0060", run:() => elements.terminalPanel.hidden ? openTerminal() : closeTerminal() }
+        { name:"Toggle terminal", group:"Panel", shortcut:"⌘ ` ", run:() => elements.terminalPanel.hidden ? openTerminal() : closeTerminal() }
       ];
 
       function renderCommandResults() {

@@ -716,6 +716,8 @@
     .friend-person-info{display:grid;gap:3px;min-width:0;flex:1;text-align:left;border:0;background:transparent;color:var(--text);cursor:pointer}
     .friend-person-info strong{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .friend-person-info small{font-size:10px;color:var(--muted)}
+    .friend-person-info .friend-presence-status{font-size:10px;color:var(--muted)}
+    .friend-person-info .friend-presence-status.online{color:var(--green)}
     .friend-person-info .friend-message-preview{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:10px;font-weight:450}
     .friend-person-info .friend-message-preview.unread{color:var(--text);font-weight:750}
     .friend-person-action{flex:0 0 auto;padding:7px 11px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--text);font-size:11px;font-weight:700;cursor:pointer}
@@ -4140,6 +4142,7 @@ async function sendAiMessage(event) {
         onlineFriendProfile = profile;
         button.replaceChildren();
         button.hidden = !profile;
+        updateFriendPresenceLabels();
         if (!profile) return;
         const avatar = document.createElement("span");
         avatar.className = "online-friend-avatar";
@@ -4164,6 +4167,14 @@ async function sendAiMessage(event) {
         if (!userId || !supabaseClient || !navigator.onLine) return;
         const { error } = await supabaseClient.from("user_presence").upsert({ user_id: userId }, { onConflict: "user_id" });
         if (error) throw error;
+      }
+      function updateFriendPresenceLabels() {
+        document.querySelectorAll(".friend-person[data-user-id] .friend-presence-status").forEach(status => {
+          const row = status.closest(".friend-person");
+          const online = Boolean(row && onlinePresenceById.has(row.dataset.userId));
+          status.textContent = online ? "● Online" : "○ Offline";
+          status.classList.toggle("online", online);
+        });
       }
       async function refreshAcceptedFriendProfiles() {
         const userId = cloudUser && cloudUser.id;
@@ -4232,7 +4243,7 @@ async function sendAiMessage(event) {
         await openChat(onlineFriendProfile, false);
       }
       function makeFriendPersonCard(profile,relation,kind="person") {
-        const row=document.createElement("article");row.className="friend-person";
+        const row=document.createElement("article");row.className="friend-person";row.dataset.userId=profile.id;
         const avatar=document.createElement("button");avatar.type="button";avatar.className="friend-person-avatar";
         const url=String(profile.avatar_url||"");
         if(url&&/^https?:\/\//i.test(url)){const img=document.createElement("img");img.src=url;img.alt="";avatar.append(img);}else avatar.textContent=(friendDisplayName(profile)[0]||"O").toUpperCase();
@@ -4241,6 +4252,14 @@ async function sendAiMessage(event) {
         const title=document.createElement("strong");title.textContent=friendDisplayName(profile)+(profile.username?.toLowerCase()==="sagar"?"  ✓":"");
         const handle=document.createElement("small");handle.textContent="@"+String(profile.username||"creator");
         info.append(title,handle);
+        if(relation?.status==="accepted"){
+          const presence=document.createElement("small");
+          presence.className="friend-presence-status";
+          const online=onlinePresenceById.has(profile.id);
+          presence.textContent=online?"● Online":"○ Offline";
+          if(online)presence.classList.add("online");
+          info.append(presence);
+        }
         // Keep recent chat content out of the friends list; messages appear only inside Chat.
         info.addEventListener("click",()=>{document.getElementById("friendsBackdrop").hidden=true;void openProfile(profile.id);});
         const action=document.createElement("button");action.type="button";action.className="friend-person-action";

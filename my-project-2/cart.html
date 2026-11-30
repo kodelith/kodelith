@@ -1,19 +1,20 @@
 
+
 <!doctype html>
 <html lang="en">
-  <head>
+<head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>RESTURANT WEBSITE</title>
+    <title>RESTAURANT WEBSITE</title>
     <link rel="stylesheet" href="style.css">
     <script src="script.js" defer></script>
-  </head>
+</head>
+<body>
 
-  <body>
     <nav>
-      <a class="nav1" href="index.html">HOME</a> |
-      <a class="nav1" href="menu.html">MENU</a> |
-      <a class="nav1" href="cart.html">CART 🛒</a>
+        <a class="nav1" href="index.html">HOME</a> |
+        <a class="nav1" href="menu.html">MENU</a> |
+        <a class="nav1" href="cart.html">CART 🛒</a>
     </nav>
 
     <h1 class="centre">My Cart</h1>
@@ -25,14 +26,17 @@
     <button class="buy" onclick="placeOrder()">ORDER</button>
 
     <div id="orderStatus" style="display:none;">
-      <h2>Order placed!</h2>
-      <p>Delivery is on the way.</p>
-      <button class="buy" onclick="showPayment()">PAY NOW</button>
+        <h2 class="lasts">Order placed!</h2>
+        <p class="lasts">Delivery is on the way.</p>
+        <button class="buy" onclick="showPayment()">PAY NOW</button>
     </div>
 
     <div id="payment" style="display:none;">
-      <h2>Scan to Pay</h2>
+      <img class="qr" src="https://cdn.phototourl.com/anon/2026-11-30-3e1d0373-1dae-41b7-aa11-8d88f1f208a5.png" alt="Payment QR Code" width="250px">
+        <h2 class="lasts" ">Scan to Pay</h2>
+       
     </div>
+ 
 
-  </body>
+</body>
 </html>

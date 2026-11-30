@@ -1,3 +1,4 @@
+
 body {
   background: #ffe8a8;
 
@@ -233,4 +234,18 @@ font-size: 4vh ;
 }
 .cartMessage {
     display: none;
+}
+.lasts{
+  text-align: center;
+  font-size: 4vh;
+  margin:45px;
+    color: #540754;
+  
+  
+  
+}
+  
+.qr{
+margin-left: 42vw
+
 }

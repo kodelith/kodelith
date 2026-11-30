@@ -3419,11 +3419,22 @@ async function sendAiMessage(event) {
         if(!linkedStyles.length&&typeof files["style.css"]==="string")linkedStyles.push(files["style.css"]);
         if(!linkedScripts.length&&typeof files["script.js"]==="string")linkedScripts.push(files["script.js"]);
         const styleTag = linkedStyles.map(css=>"<style>"+css.replace(/<\/style/gi,"<\\/style")+"</style>").join("") + "<style id=\"kodelith-live-css\"></style>";
+        // The preview iframe intentionally has an opaque sandbox origin, so native localStorage is unavailable.
+        // Provide a project-scoped storage bridge without granting the preview same-origin access.
+        const previewProjectId = String(state.activeProject || "default");
+        const previewStorageKey = "kodelith-preview-storage:" + previewProjectId;
+        let previewStorageData = {};
+        try {
+          const savedPreviewStorage = JSON.parse(localStorage.getItem(previewStorageKey) || "{}");
+          if (savedPreviewStorage && typeof savedPreviewStorage === "object" && !Array.isArray(savedPreviewStorage)) previewStorageData = savedPreviewStorage;
+        } catch (error) {}
+        const storageBridgeCode = "(function(initial,projectId){var data=initial&&typeof initial==='object'&&!Array.isArray(initial)?initial:{};function sync(){try{parent.postMessage({type:'kodelith-preview-storage',projectId:projectId,store:data},'*');}catch(e){}}var api={getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(data,k)?String(data[k]):null;},setItem:function(k,v){data[String(k)]=String(v);sync();},removeItem:function(k){delete data[String(k)];sync();},clear:function(){data={};sync();},key:function(i){var keys=Object.keys(data);return keys[i]===undefined?null:keys[i];}};Object.defineProperty(api,'length',{get:function(){return Object.keys(data).length;}});try{Object.defineProperty(window,'localStorage',{configurable:true,enumerable:true,value:api});}catch(e){try{window.localStorage=api;}catch(ignore){}}})(" + JSON.stringify(previewStorageData).replace(/</g,"\\u003c") + "," + JSON.stringify(previewProjectId) + ");";
+        const storageBridgeTag = "<script>" + storageBridgeCode + "\n<" + "/script>";
         const scriptTag = linkedScripts.map(js=>"<script>"+js.replace(/<\/script/gi,"<"+"\\/script")+"\n<"+"/script>").join("");
         const consoleCode = "(function(){['log','info','warn','error'].forEach(function(level){var original=console[level];console[level]=function(){var text=Array.prototype.map.call(arguments,function(value){try{return typeof value==='string'?value:JSON.stringify(value)}catch(e){return String(value)}}).join(' ').slice(0,1800);parent.postMessage({type:'orbit-preview-console',level:level,text:text},'*');return original.apply(console,arguments);};});window.addEventListener('error',function(e){parent.postMessage({type:'orbit-preview-console',level:'error',text:String(e.message||'Preview error')},'*');});window.addEventListener('unhandledrejection',function(e){parent.postMessage({type:'orbit-preview-console',level:'error',text:'Unhandled promise: '+String(e.reason)},'*');});})();";
         const consoleTag = "<script>" + consoleCode + "\n<" + "/script>";
-        if (/<\/head\s*>/i.test(html)) html = html.replace(/<\/head\s*>/i, styleTag + consoleTag + "</head>");
-        else html = styleTag + consoleTag + html;
+        if (/<\/head\s*>/i.test(html)) html = html.replace(/<\/head\s*>/i, styleTag + storageBridgeTag + consoleTag + "</head>");
+        else html = styleTag + storageBridgeTag + consoleTag + html;
         const navCode = "(function(){function resolve(raw){if(!raw||raw.charAt(0)==='#')return null;if(raw.indexOf('//')===0||/^[a-z][a-z0-9+.-]*:/i.test(raw))return null;var clean=raw.split('#')[0].split('?')[0];if(!clean)return null;var base=" + JSON.stringify(fileName) + ".split('/');base.pop();var parts=(clean.charAt(0)==='/'?clean.slice(1):base.join('/')+(base.length?'/':'')+clean).split('/');var out=[];for(var i=0;i<parts.length;i++){var p=decodeURIComponent(parts[i]);if(!p||p==='.')continue;if(p==='..'){if(!out.length)return null;out.pop();}else out.push(p);}return out.join('/');}document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a||a.hasAttribute('download'))return;var href=a.getAttribute('href').trim();if(!href||href.charAt(0)==='#')return;if(/^(?:https?:)?\\/\\//i.test(href)||/^(?:mailto:|tel:)/i.test(href)){a.target='_blank';a.rel='noopener noreferrer';return;}if(a.target==='_blank')return;var file=resolve(href);if(!file)return;e.preventDefault();parent.postMessage({type:'orbit-preview-navigate',file:file,hash:window.location.hash},'*');});})();";
         const navigationTag = "<script>" + navCode + "\n<" + "/script>";
         const scrollCode = "(function(){var scheduled=false;function report(){parent.postMessage({type:'orbit-preview-scroll',x:window.scrollX,y:window.scrollY},'*');}window.addEventListener('scroll',function(){if(scheduled)return;scheduled=true;requestAnimationFrame(function(){scheduled=false;report();});},{passive:true});window.addEventListener('message',function(e){var d=e.data;if(d&&d.type==='orbit-preview-restore-scroll'){window.scrollTo(Number(d.x)||0,Number(d.y)||0);requestAnimationFrame(report);}});})();";
@@ -5424,6 +5435,16 @@ async function sendAiMessage(event) {
         if (event.source !== elements.preview.contentWindow) return;
         const data = event.data;
         if (!data || typeof data !== "object") return;
+        if (data.type === "kodelith-preview-storage") {
+          if (typeof data.projectId !== "string" || !data.projectId || !data.store || typeof data.store !== "object" || Array.isArray(data.store)) return;
+          try {
+            const serialized = JSON.stringify(data.store);
+            if (serialized.length <= 1500000) localStorage.setItem("kodelith-preview-storage:" + data.projectId, serialized);
+          } catch (error) {
+            terminalLog("[preview storage] Could not save preview storage on this browser.");
+          }
+          return;
+        }
         if (data.type === "orbit-preview-console" && typeof data.text === "string") { terminalLog("[preview " + String(data.level || "log") + "] " + data.text.slice(0,1800)); return; }
         if (data.type !== "orbit-preview-navigate" || typeof data.file !== "string") return;
         const target=findPreviewHtmlFile(data.file);

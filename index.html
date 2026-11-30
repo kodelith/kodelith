@@ -94,7 +94,13 @@
     .activity-bottom { flex:1 1 auto; min-height:0; }
     .profile-activity { position:relative; margin-top:4px; border-top:1px solid var(--line); padding-top:7px; width:36px; height:36px; border-radius:50%; overflow:visible; border:2px solid var(--line-strong); padding:0; }
     #friendsActivity { position:relative; }
-    #friendsActivity:hover,#friendsActivity:focus { color:var(--muted); border-left-color:transparent; outline:none; box-shadow:none; }
+    #friendsActivity,#friendsActivity:hover,#friendsActivity:focus,#friendsActivity:focus-visible,#friendsActivity.active { color:var(--muted)!important; border-left-color:transparent!important; background:transparent!important; outline:none!important; box-shadow:none!important; }
+    .friends-tabs #friendCount { display:none!important; }
+    .online-friend-button { position:relative; width:36px; height:36px; flex:0 0 36px; padding:2px; display:grid; place-items:center; border:2px solid var(--green); border-radius:50%; background:var(--panel); color:var(--text); }
+    .online-friend-button:hover,.online-friend-button:focus,.online-friend-button.active { border-left-color:transparent!important; background:var(--panel)!important; box-shadow:none!important; outline:none!important; }
+    .online-friend-avatar { width:28px; height:28px; display:grid; place-items:center; overflow:hidden; border-radius:50%; background:linear-gradient(135deg,#2563eb,#8b5cf6); color:#fff; font-size:12px; font-weight:750; }
+    .online-friend-avatar img { width:100%; height:100%; object-fit:cover; }
+    .online-friend-dot { position:absolute; right:-1px; bottom:-1px; width:10px; height:10px; border:2px solid var(--panel); border-radius:50%; background:var(--green); }
     .modal.settings-modal { width:min(620px,100%); max-height:min(82vh,760px); overflow:auto; }
     .settings-tabs { display:flex; gap:6px; border-bottom:1px solid var(--line); margin:14px 0; padding-bottom:8px; }
     .settings-tab { padding:7px 11px; border:1px solid var(--line); border-radius:7px; background:var(--panel-soft); color:var(--text); cursor:pointer; font:inherit; font-size:12px; }
@@ -1162,7 +1168,8 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       <nav class="activity-bar" aria-label="Workspace tools">
         <button class="activity-button active" type="button" title="Explorer" aria-label="Explorer">▤</button>
         <div class="activity-bottom"></div>
-        <button class="activity-button" id="adminActivity" type="button" title="Admin console" aria-label="Admin console" hidden>⌘</button>
+        <button class="activity-button online-friend-button" id="onlineFriendButton" type="button" title="No friends online" aria-label="No friends online" hidden></button>
+        <button class="activity-button" id="adminActivity" type="button" title="Operator" aria-label="Operator" hidden>⌘</button>
         <button class="activity-button" id="importActivity" type="button" title="Import project" aria-label="Import project">↥</button>
         <button class="activity-button" id="settingsActivity" type="button" title="Settings" aria-label="Settings">⚙</button>
         <button class="activity-button" id="friendsActivity" type="button" title="Friends" aria-label="Friends">♧</button>
@@ -1479,11 +1486,11 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
   </div>
   <div class="modal-backdrop" id="adminBackdrop" hidden>
     <section class="modal admin-modal" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
-      <header class="admin-header"><div><span class="admin-eyebrow">KODELITH CONTROL CENTER</span><h2 id="adminTitle">Admin console</h2><p>Private controls for the site owner.</p></div><button type="button" id="adminClose" aria-label="Close admin console">×</button></header>
+      <header class="admin-header"><div><span class="admin-eyebrow">KODELITH OPERATOR</span><h2 id="adminTitle">Operator</h2><p>Owner-only account and platform controls.</p></div><button type="button" id="adminClose" aria-label="Close admin console">×</button></header>
       <div class="admin-stats" id="adminStats"><div class="settings-empty">Loading platform stats…</div></div>
-      <div class="admin-users-head"><div><strong>Accounts</strong><small id="adminUserCount">Loading accounts…</small></div><div class="admin-user-tools"><button type="button" id="adminInviteButton">＋ Invite username</button><input id="adminUserSearch" type="search" placeholder="Search username…" aria-label="Search accounts"></div></div>
+      <div class="admin-users-head"><div><strong>Accounts</strong><small id="adminUserCount">Loading accounts…</small></div><div class="admin-user-tools"><button type="button" id="adminInviteButton">＋ Add user</button><input id="adminUserSearch" type="search" placeholder="Search username…" aria-label="Search accounts"></div></div>
       <div class="admin-user-list" id="adminUserList"><div class="settings-empty">Loading accounts…</div></div>
-      <div class="admin-footer"><span>Admin actions are checked by the server on every request.</span><button type="button" id="adminRefresh">Refresh</button></div>
+      <div class="admin-footer"><span>Operator actions are checked by the server on every request.</span><button type="button" id="adminRefresh">Refresh</button></div>
     </section>
   </div>
   <div class="modal-backdrop" id="authBackdrop" hidden>
@@ -2147,6 +2154,7 @@ button.addEventListener("click", () => {
         const baselineWorkspace = JSON.parse(JSON.stringify(recoveryWorkspace || localWorkspace));
         cloudUser = session.user;
         void refreshAdminAccess();
+        void startFriendsPresence();
         cloudReady = false;
         loadedCloudUserId = userId;
         elements.accountButton.textContent = "Accounts";
@@ -2228,6 +2236,8 @@ button.addEventListener("click", () => {
       }
 
             function handleSignedOut() {
+        stopFriendsPresence();
+        friendRequestRows = [];
         cloudUser = null;
         const unreadDot=document.getElementById("friendsUnreadDot");if(unreadDot)unreadDot.hidden=true;
         cloudReady = false;
@@ -3727,8 +3737,8 @@ async function sendAiMessage(event) {
           const row=document.createElement("div");row.className="admin-user-row";const info=document.createElement("div");info.style.minWidth="0";
           const name=document.createElement("div");name.className="admin-user-name";name.textContent=(user.display_name?user.display_name+" · ":"")+"@"+user.username;
           const meta=document.createElement("div");meta.className="admin-user-meta";meta.textContent="Joined "+(user.created_at?new Date(user.created_at).toLocaleDateString():"Unknown")+" · "+(user.last_sign_in_at?"Last active "+new Date(user.last_sign_in_at).toLocaleDateString():"Never signed in");info.append(name,meta);
-          const actions=document.createElement("div");actions.className="admin-user-actions";const status=document.createElement("span");status.className="admin-user-status"+(user.banned?" banned":"");status.textContent=user.is_admin?"ADMIN":user.banned?"SUSPENDED":"ACTIVE";actions.append(status);
-          if(!user.is_admin){const button=document.createElement("button");button.type="button";button.className=user.banned?"":"danger";button.textContent=user.banned?"Restore":"Suspend";button.addEventListener("click",()=>changeAdminUserStatus(user.id,!user.banned,user.username));actions.append(button);}
+          const actions=document.createElement("div");actions.className="admin-user-actions";const status=document.createElement("span");status.className="admin-user-status"+(user.banned?" banned":"");status.textContent=user.is_admin?"ADMIN":user.banned?"BANNED"+(user.banned_until?" · "+new Date(user.banned_until).toLocaleString():""):"ACTIVE";actions.append(status);
+          if(!user.is_admin){const button=document.createElement("button");button.type="button";button.className=user.banned?"":"danger";button.textContent=user.banned?"Restore":"Temporary ban";button.addEventListener("click",()=>changeAdminUserStatus(user.id,!user.banned,user.username));actions.append(button);}
           row.append(info,actions);host.append(row);
         });
       }
@@ -3745,8 +3755,19 @@ async function sendAiMessage(event) {
         catch(error){console.error("Admin panel load failed:",error);document.getElementById("adminStats").textContent="Admin data unavailable.";document.getElementById("adminUserList").textContent=error.message||"Could not load accounts.";}
       }
       async function changeAdminUserStatus(userId,banned,username){
-        if(!await refreshAdminAccess())return;if(!window.confirm("Are you sure you want to "+(banned?"suspend":"restore")+" @"+username+"?"))return;
-        try{await invokeAdminControl({action:"set-ban",userId,banned});showToast("@"+username+" "+(banned?"suspended.":"restored."));await loadAdminPanel();}
+        if(!await refreshAdminAccess())return;
+        let durationHours = 0;
+        if (banned) {
+          const entered = window.prompt("Ban @"+username+" for how many hours? Enter a whole number from 1 to 8760.", "24");
+          if (entered === null) return;
+          durationHours = Number(entered);
+          if (!Number.isInteger(durationHours) || durationHours < 1 || durationHours > 8760) {
+            showToast("Enter a whole number of hours from 1 to 8760.");
+            return;
+          }
+        }
+        if(!window.confirm("Are you sure you want to "+(banned?"temporarily ban":"restore")+" @"+username+"?"))return;
+        try{await invokeAdminControl({action:"set-ban",userId,banned,durationHours});showToast("@"+username+" "+(banned?"banned for "+durationHours+" hours.":"restored."));await loadAdminPanel();}
         catch(error){console.error("Admin account action failed:",error);showToast(error.message||"Could not update account.");}
       }
       document.getElementById("adminActivity").addEventListener("click",loadAdminPanel);
@@ -3760,7 +3781,7 @@ async function sendAiMessage(event) {
         if(!/^[A-Za-z0-9_]{3,24}$/.test(clean)){showToast("Use 3–24 letters, numbers or underscores.");return;}
         try{
           await invokeAdminControl({action:"create-invite",username:clean});
-          showToast("Username @"+clean+" is ready for account activation.");await loadAdminPanel();
+          showToast("New user @"+clean+" can now activate their account.");await loadAdminPanel();
         }catch(error){console.error("Admin invite failed:",error);showToast(error.message||"Could not create invite.");}
       });
 
@@ -3777,6 +3798,13 @@ async function sendAiMessage(event) {
       let chatRefreshTimer = null;
       let unreadMessageTimer = null;
       let chatLastMessageId = "";
+      let chatReturnToFriends = false;
+      let friendsPresenceChannel = null;
+      let friendsPresenceUserId = "";
+      let friendsPresenceRefreshTimer = null;
+      let acceptedFriendProfilesById = new Map();
+      let onlinePresenceById = new Map();
+      let onlineFriendProfile = null;
       const LOCAL_TRASH_PREFIX = "orbit-trash-local-v1:";
       function localTrashKey() { return LOCAL_TRASH_PREFIX + (cloudUser ? cloudUser.id : "guest"); }
       function readLocalTrash() {
@@ -4101,6 +4129,118 @@ async function sendAiMessage(event) {
         requestAnimationFrame(()=>{if(!match)return;const w=+match[1],h=+match[2],scale=Math.min(1,(modal.clientWidth-24)/w,(modal.clientHeight-72)/h);frame.style.transform="scale("+scale+")";frame.style.marginRight=(-w*(1-scale))+"px";frame.style.marginBottom=(-h*(1-scale))+"px";});
       }
       function friendDisplayName(profile){return String(profile.display_name||profile.username||"Kodelith creator");}
+      function renderOnlineFriendShortcut() {
+        const button = document.getElementById("onlineFriendButton");
+        if (!button) return;
+        const candidates = [...acceptedFriendProfilesById.values()].filter(profile => onlinePresenceById.has(profile.id));
+        candidates.sort((a, b) => {
+          const difference = (onlinePresenceById.get(b.id) || 0) - (onlinePresenceById.get(a.id) || 0);
+          return difference || String(a.username || "").localeCompare(String(b.username || ""));
+        });
+        const profile = candidates[0] || null;
+        onlineFriendProfile = profile;
+        button.replaceChildren();
+        button.hidden = !profile;
+        if (!profile) return;
+        const avatar = document.createElement("span");
+        avatar.className = "online-friend-avatar";
+        const avatarUrl = String(profile.avatar_url || "");
+        if (/^https?:\/\//i.test(avatarUrl)) {
+          const image = document.createElement("img");
+          image.src = avatarUrl;
+          image.alt = "";
+          avatar.append(image);
+        } else {
+          avatar.textContent = (friendDisplayName(profile)[0] || "F").toUpperCase();
+        }
+        const dot = document.createElement("span");
+        dot.className = "online-friend-dot";
+        dot.setAttribute("aria-hidden", "true");
+        button.append(avatar, dot);
+        button.title = "Chat with @" + String(profile.username || "friend") + " · online";
+        button.setAttribute("aria-label", button.title);
+      }
+      function syncOnlineFriendPresence() {
+        if (!friendsPresenceChannel || !cloudUser) return;
+        const state = friendsPresenceChannel.presenceState() || {};
+        const next = new Map();
+        for (const values of Object.values(state)) {
+          for (const payload of (Array.isArray(values) ? values : [])) {
+            const userId = String(payload && payload.userId || "");
+            if (!userId || userId === cloudUser.id || !acceptedFriendProfilesById.has(userId)) continue;
+            const onlineAt = Date.parse(payload.onlineAt || "") || Date.now();
+            next.set(userId, Math.max(next.get(userId) || 0, onlineAt));
+          }
+        }
+        onlinePresenceById = next;
+        renderOnlineFriendShortcut();
+      }
+      async function refreshAcceptedFriendProfiles() {
+        const userId = cloudUser && cloudUser.id;
+        if (!userId || !supabaseClient) return;
+        const { data, error } = await supabaseClient.from("friend_requests")
+          .select("id,sender_id,recipient_id,status,created_at")
+          .or("sender_id.eq." + userId + ",recipient_id.eq." + userId)
+          .order("created_at", { ascending: false });
+        if (error) throw error;
+        if (cloudUser?.id !== userId) return;
+        friendRequestRows = data || [];
+        const accepted = friendRequestRows.filter(row => row.status === "accepted");
+        const ids = [...new Set(accepted.map(row => row.sender_id === userId ? row.recipient_id : row.sender_id))];
+        const profiles = await fetchFriendProfiles(ids);
+        if (cloudUser?.id !== userId) return;
+        acceptedFriendProfilesById = new Map(profiles.map(profile => [profile.id, profile]));
+        syncOnlineFriendPresence();
+      }
+      function stopFriendsPresence() {
+        if (friendsPresenceRefreshTimer) { clearInterval(friendsPresenceRefreshTimer); friendsPresenceRefreshTimer = null; }
+        const channel = friendsPresenceChannel;
+        friendsPresenceChannel = null;
+        friendsPresenceUserId = "";
+        if (channel) {
+          Promise.resolve(channel.untrack()).catch(() => {});
+          Promise.resolve(channel.unsubscribe()).catch(() => {});
+        }
+        acceptedFriendProfilesById.clear();
+        onlinePresenceById.clear();
+        onlineFriendProfile = null;
+        const button = document.getElementById("onlineFriendButton");
+        if (button) { button.hidden = true; button.replaceChildren(); }
+      }
+      async function startFriendsPresence() {
+        if (!cloudUser || !supabaseClient) { stopFriendsPresence(); return; }
+        const userId = cloudUser.id;
+        if (friendsPresenceChannel && friendsPresenceUserId === userId) {
+          try { await refreshAcceptedFriendProfiles(); } catch (error) { console.warn("Could not refresh the friends list:", error); }
+          return;
+        }
+        stopFriendsPresence();
+        const channel = supabaseClient.channel("kodelith-online", { config: { presence: { key: crypto.randomUUID() } } });
+        friendsPresenceChannel = channel;
+        friendsPresenceUserId = userId;
+        const update = () => { if (friendsPresenceChannel === channel) syncOnlineFriendPresence(); };
+        channel
+          .on("presence", { event: "sync" }, update)
+          .on("presence", { event: "join" }, update)
+          .on("presence", { event: "leave" }, update)
+          .subscribe(async status => {
+            if (status !== "SUBSCRIBED" || friendsPresenceChannel !== channel || cloudUser?.id !== userId) return;
+            try {
+              await channel.track({ userId, onlineAt: new Date().toISOString() });
+              update();
+            } catch (error) { console.warn("Kodelith online presence could not start:", error); }
+          });
+        try { await refreshAcceptedFriendProfiles(); }
+        catch (error) { console.warn("Could not load online friends:", error); }
+        if (friendsPresenceRefreshTimer) clearInterval(friendsPresenceRefreshTimer);
+        friendsPresenceRefreshTimer = setInterval(() => {
+          void refreshAcceptedFriendProfiles().catch(error => console.warn("Online friend refresh failed:", error));
+        }, 60000);
+      }
+      async function openQuickFriendChat() {
+        if (!onlineFriendProfile) return;
+        await openChat(onlineFriendProfile, false);
+      }
       function makeFriendPersonCard(profile,relation,kind="person") {
         const row=document.createElement("article");row.className="friend-person";
         const avatar=document.createElement("button");avatar.type="button";avatar.className="friend-person-avatar";
@@ -4154,6 +4294,9 @@ async function sendAiMessage(event) {
           const accepted=friendRequestRows.filter(row=>row.status==="accepted");
           const otherProfiles=await fetchFriendProfiles(relatedIds);
           const byId=new Map(otherProfiles.map(profile=>[profile.id,profile]));
+          const acceptedProfiles=accepted.map(row=>byId.get(row.sender_id===cloudUser.id?row.recipient_id:row.sender_id)).filter(Boolean);
+          acceptedFriendProfilesById=new Map(acceptedProfiles.map(profile=>[profile.id,profile]));
+          syncOnlineFriendPresence();
           friendLatestMessagesById=new Map();
           const incoming=pending.filter(row=>row.recipient_id===cloudUser.id);
           const outgoing=pending.filter(row=>row.sender_id===cloudUser.id);
@@ -4180,7 +4323,7 @@ async function sendAiMessage(event) {
       async function sendFriendRequest(userId) {
         if(!userId||userId===cloudUser?.id)return;
         try{
-          const {error}=await supabaseClient.from("friend_requests").insert({sender_id:cloudUser.id,recipient_id:userId,status:"pending"});
+          const {error}=await supabaseClient.from("friend_requests").insert({sender_id:cloudUser.id,recipient_id:userId});
           if(error)throw error;showToast("Friend request sent.");await loadFriendsHub(document.getElementById("friendSearchInput").value.trim());
         }catch(error){console.error("Friend request failed:",error);showToast(error.code==="23505"?"A request or friendship already exists.":"Could not send friend request.");await loadFriendsHub(document.getElementById("friendSearchInput").value.trim());}
       }
@@ -4189,7 +4332,7 @@ async function sendAiMessage(event) {
         catch(error){console.error(error);showToast("Could not cancel this request.");}
       }
       async function acceptFriendRequest(id) {
-        try{const {error}=await supabaseClient.from("friend_requests").update({status:"accepted",updated_at:new Date().toISOString()}).eq("id",id);if(error)throw error;showToast("You're now friends.");await loadFriendsHub(document.getElementById("friendSearchInput").value.trim());}
+        try{const {error}=await supabaseClient.from("friend_requests").update({status:"accepted"}).eq("id",id);if(error)throw error;showToast("You're now friends.");await loadFriendsHub(document.getElementById("friendSearchInput").value.trim());}
         catch(error){console.error(error);showToast("Could not accept this request.");}
       }
       async function removeFriend(id) {
@@ -4264,15 +4407,16 @@ async function sendAiMessage(event) {
           if(activeChatPeer?.id===peer)showChatLoadError();
         }
       }
-      async function openChat(profile) {
+      async function openChat(profile, fromFriends = true) {
         const relation=relationForFriend(profile.id);
         if(relation?.status!=="accepted"){showToast("You can message accepted friends only.");return;}
+        chatReturnToFriends = Boolean(fromFriends && !document.getElementById("friendsBackdrop").hidden);
         activeChatPeer=profile;
         document.getElementById("chatTitle").textContent=friendDisplayName(profile);
         document.getElementById("chatSubtitle").textContent="@"+String(profile.username||"creator");
         showChatBuffer();
         document.getElementById("chatInput").value="";
-        document.getElementById("friendsBackdrop").hidden=true;
+        if (chatReturnToFriends) document.getElementById("friendsBackdrop").hidden=true;
         document.getElementById("chatBackdrop").hidden=false;
         if(chatRefreshTimer)clearInterval(chatRefreshTimer);
         void loadChatMessages();
@@ -4281,10 +4425,12 @@ async function sendAiMessage(event) {
       }
       function closeChat() {
         document.getElementById("chatBackdrop").hidden=true;
-        document.getElementById("friendsBackdrop").hidden=false;
+        const returnToFriends = chatReturnToFriends;
+        chatReturnToFriends = false;
+        document.getElementById("friendsBackdrop").hidden = !returnToFriends;
         activeChatPeer=null;
         if(chatRefreshTimer){clearInterval(chatRefreshTimer);chatRefreshTimer=null;}
-        void loadFriendsHub(document.getElementById("friendSearchInput").value.trim());
+        if (returnToFriends) void loadFriendsHub(document.getElementById("friendSearchInput").value.trim());
         void refreshUnreadMessageBadge();
       }
       async function sendChatMessage(event) {
@@ -4316,8 +4462,8 @@ async function sendAiMessage(event) {
         elements.profileSave.disabled = true;
         elements.profileStatus.textContent = "Saving profile…";
         try {
-          const payload = {id:cloudUser.id,username,username_key:username.toLowerCase(),display_name:displayName || null,bio:bio || null,avatar_url:avatar || null,featured_project_ids:featuredProjectIds,updated_at:new Date().toISOString()};
-          const result = await supabaseClient.from("profiles").upsert(payload,{onConflict:"id"}).select("username,display_name,bio,avatar_url,featured_project_ids").single();
+          const payload = {display_name:displayName || null,bio:bio || null,avatar_url:avatar || null,featured_project_ids:featuredProjectIds,updated_at:new Date().toISOString()};
+          const result = await supabaseClient.from("profiles").update(payload).eq("id",cloudUser.id).select("username,display_name,bio,avatar_url,featured_project_ids").single();
           if (result.error) throw result.error;
           profileRecord = result.data || payload;
           await syncProfileWebsitePreviews(featuredProjectIds);
@@ -5141,6 +5287,7 @@ async function sendAiMessage(event) {
       });
       elements.profileButton.addEventListener("click",()=>void openProfile());
       document.getElementById("friendsActivity").addEventListener("click",openFriends);
+      document.getElementById("onlineFriendButton").addEventListener("click",()=>void openQuickFriendChat());
       document.getElementById("friendsFindTab").addEventListener("click",()=>setFriendsTab("find"));
       document.getElementById("friendsYourTab").addEventListener("click",()=>setFriendsTab("your"));
       document.getElementById("friendsRequestsTab").addEventListener("click",()=>{setFriendsTab("requests");void loadFriendsHub(document.getElementById("friendSearchInput").value.trim());});
@@ -5573,7 +5720,9 @@ async function sendAiMessage(event) {
       });
       window.addEventListener("pagehide", persistWorkspaceBeforeLeaving);
       window.addEventListener("beforeunload", persistWorkspaceBeforeLeaving);
+      window.addEventListener("offline", () => stopFriendsPresence());
       window.addEventListener("online", () => {
+        if (cloudUser && supabaseClient) void startFriendsPresence();
         if (cloudUser && cloudReady) {
           cloudSaveDirty = true;
           void saveCloudProjects();

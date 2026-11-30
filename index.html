@@ -3799,7 +3799,6 @@ async function sendAiMessage(event) {
       let unreadMessageTimer = null;
       let chatLastMessageId = "";
       let chatReturnToFriends = false;
-      let friendsPresenceChannel = null;
       let friendsPresenceUserId = "";
       let friendsPresenceRefreshTimer = null;
       let acceptedFriendProfilesById = new Map();
@@ -4160,20 +4159,11 @@ async function sendAiMessage(event) {
         button.title = "Chat with @" + String(profile.username || "friend") + " · online";
         button.setAttribute("aria-label", button.title);
       }
-      function syncOnlineFriendPresence() {
-        if (!friendsPresenceChannel || !cloudUser) return;
-        const state = friendsPresenceChannel.presenceState() || {};
-        const next = new Map();
-        for (const values of Object.values(state)) {
-          for (const payload of (Array.isArray(values) ? values : [])) {
-            const userId = String(payload && payload.userId || "");
-            if (!userId || userId === cloudUser.id || !acceptedFriendProfilesById.has(userId)) continue;
-            const onlineAt = Date.parse(payload.onlineAt || "") || Date.now();
-            next.set(userId, Math.max(next.get(userId) || 0, onlineAt));
-          }
-        }
-        onlinePresenceById = next;
-        renderOnlineFriendShortcut();
+      async function writePresenceHeartbeat() {
+        const userId = cloudUser && cloudUser.id;
+        if (!userId || !supabaseClient || !navigator.onLine) return;
+        const { error } = await supabaseClient.from("user_presence").upsert({ user_id: userId }, { onConflict: "user_id" });
+        if (error) throw error;
       }
       async function refreshAcceptedFriendProfiles() {
         const userId = cloudUser && cloudUser.id;
@@ -4190,17 +4180,21 @@ async function sendAiMessage(event) {
         const profiles = await fetchFriendProfiles(ids);
         if (cloudUser?.id !== userId) return;
         acceptedFriendProfilesById = new Map(profiles.map(profile => [profile.id, profile]));
-        syncOnlineFriendPresence();
+        if (!ids.length) {
+          onlinePresenceById = new Map();
+        } else {
+          const cutoff = new Date(Date.now() - 75000).toISOString();
+          const { data: presenceRows, error: presenceError } = await supabaseClient
+            .from("user_presence").select("user_id,last_seen_at").in("user_id", ids).gte("last_seen_at", cutoff);
+          if (presenceError) throw presenceError;
+          if (cloudUser?.id !== userId) return;
+          onlinePresenceById = new Map((presenceRows || []).map(row => [row.user_id, Date.parse(row.last_seen_at) || Date.now()]));
+        }
+        renderOnlineFriendShortcut();
       }
       function stopFriendsPresence() {
         if (friendsPresenceRefreshTimer) { clearInterval(friendsPresenceRefreshTimer); friendsPresenceRefreshTimer = null; }
-        const channel = friendsPresenceChannel;
-        friendsPresenceChannel = null;
         friendsPresenceUserId = "";
-        if (channel) {
-          Promise.resolve(channel.untrack()).catch(() => {});
-          Promise.resolve(channel.unsubscribe()).catch(() => {});
-        }
         acceptedFriendProfilesById.clear();
         onlinePresenceById.clear();
         onlineFriendProfile = null;
@@ -4210,32 +4204,24 @@ async function sendAiMessage(event) {
       async function startFriendsPresence() {
         if (!cloudUser || !supabaseClient) { stopFriendsPresence(); return; }
         const userId = cloudUser.id;
-        if (friendsPresenceChannel && friendsPresenceUserId === userId) {
-          try { await refreshAcceptedFriendProfiles(); } catch (error) { console.warn("Could not refresh the friends list:", error); }
+        if (friendsPresenceUserId === userId && friendsPresenceRefreshTimer) {
+          try { await writePresenceHeartbeat(); await refreshAcceptedFriendProfiles(); }
+          catch (error) { console.warn("Kodelith presence refresh failed:", error); }
           return;
         }
         stopFriendsPresence();
-        const channel = supabaseClient.channel("kodelith-online", { config: { presence: { key: crypto.randomUUID() } } });
-        friendsPresenceChannel = channel;
         friendsPresenceUserId = userId;
-        const update = () => { if (friendsPresenceChannel === channel) syncOnlineFriendPresence(); };
-        channel
-          .on("presence", { event: "sync" }, update)
-          .on("presence", { event: "join" }, update)
-          .on("presence", { event: "leave" }, update)
-          .subscribe(async status => {
-            if (status !== "SUBSCRIBED" || friendsPresenceChannel !== channel || cloudUser?.id !== userId) return;
-            try {
-              await channel.track({ userId, onlineAt: new Date().toISOString() });
-              update();
-            } catch (error) { console.warn("Kodelith online presence could not start:", error); }
-          });
+        try { await writePresenceHeartbeat(); }
+        catch (error) { console.warn("Kodelith presence heartbeat failed:", error); }
         try { await refreshAcceptedFriendProfiles(); }
         catch (error) { console.warn("Could not load online friends:", error); }
-        if (friendsPresenceRefreshTimer) clearInterval(friendsPresenceRefreshTimer);
-        friendsPresenceRefreshTimer = setInterval(() => {
-          void refreshAcceptedFriendProfiles().catch(error => console.warn("Online friend refresh failed:", error));
-        }, 60000);
+        friendsPresenceRefreshTimer = setInterval(async () => {
+          if (cloudUser?.id !== userId || !navigator.onLine) return;
+          try {
+            await writePresenceHeartbeat();
+            await refreshAcceptedFriendProfiles();
+          } catch (error) { console.warn("Kodelith online status refresh failed:", error); }
+        }, 30000);
       }
       async function openQuickFriendChat() {
         if (!onlineFriendProfile) return;
@@ -4296,7 +4282,7 @@ async function sendAiMessage(event) {
           const byId=new Map(otherProfiles.map(profile=>[profile.id,profile]));
           const acceptedProfiles=accepted.map(row=>byId.get(row.sender_id===cloudUser.id?row.recipient_id:row.sender_id)).filter(Boolean);
           acceptedFriendProfilesById=new Map(acceptedProfiles.map(profile=>[profile.id,profile]));
-          syncOnlineFriendPresence();
+          renderOnlineFriendShortcut();
           friendLatestMessagesById=new Map();
           const incoming=pending.filter(row=>row.recipient_id===cloudUser.id);
           const outgoing=pending.filter(row=>row.sender_id===cloudUser.id);

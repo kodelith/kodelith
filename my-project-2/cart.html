@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
   <head>
@@ -7,14 +8,31 @@
     <link rel="stylesheet" href="style.css">
     <script src="script.js" defer></script>
   </head>
+
   <body>
     <nav>
-      <a  class="nav1" href="index.html">HOME</a> |
+      <a class="nav1" href="index.html">HOME</a> |
       <a class="nav1" href="menu.html">MENU</a> |
-      <a class="nav1" href="cart.html">CART 🛒</a> 
+      <a class="nav1" href="cart.html">CART 🛒</a>
     </nav>
-    
-    <h1 class="centre">CART</h1>
-    
+
+    <h1 class="centre">My Cart</h1>
+
+    <div id="cartItems"></div>
+
+    <h2 id="total">Total: Rs. 0</h2>
+
+    <button class="buy" onclick="placeOrder()">ORDER</button>
+
+    <div id="orderStatus" style="display:none;">
+      <h2>Order placed!</h2>
+      <p>Delivery is on the way.</p>
+      <button class="buy" onclick="showPayment()">PAY NOW</button>
+    </div>
+
+    <div id="payment" style="display:none;">
+      <h2>Scan to Pay</h2>
+    </div>
+
   </body>
 </html>

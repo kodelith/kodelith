@@ -2553,7 +2553,11 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
         if(!project || !Object.hasOwn(project.files,file)) return;
         const ok=await askForConfirmation({title:"Delete this file?",description:`Delete "${file}" from this project?`,note:"This moves the file to Settings → Bin. You can restore it later.",confirmText:"Delete file",destructive:true});
         if(!ok||!Object.hasOwn(project.files,file))return;
-        try { await addTrashItem({kind:"file",project_id:state.activeProject,project_name:project.name,file_name:file,content:project.files[file]}); } catch(error) { showToast("The file was not deleted because its Bin backup could not be saved."); return; }
+        const fileContent=String(project.files[file]??"");
+        if(fileContent.trim().length>0){
+          try { await addTrashItem({kind:"file",project_id:state.activeProject,project_name:project.name,file_name:file,content:fileContent}); }
+          catch(error) { showToast("The file was not deleted because its Bin backup could not be saved."); return; }
+        }
         fileDeletionUndo.push({projectId:state.activeProject,file,content:project.files[file],openFiles:[...project.openFiles],activeFile:project.activeFile});fileDeletionRedo.length=0;
         delete project.files[file];project.openFiles=project.openFiles.filter(x=>x!==file);
         if(project.activeFile===file){project.activeFile=project.openFiles.at(-1)||Object.keys(project.files)[0]||"";elements.editor.dataset.file="";}
@@ -4088,12 +4092,7 @@ async function sendAiMessage(event) {
         const title=document.createElement("strong");title.textContent=friendDisplayName(profile)+(profile.username?.toLowerCase()==="sagar"?"  ✓":"");
         const handle=document.createElement("small");handle.textContent="@"+String(profile.username||"creator");
         info.append(title,handle);
-        if(kind==="friend"){
-          const latest=friendLatestMessagesById.get(profile.id);
-          const preview=document.createElement("small");preview.className="friend-message-preview"+(latest?.unread?" unread":"");
-          preview.textContent=latest?(latest.mine?"You: ":"@"+String(latest.senderUsername||profile.username||"friend")+": ")+latest.content:"No messages yet";
-          preview.title=preview.textContent;info.append(preview);
-        }
+        // Keep recent chat content out of the friends list; messages appear only inside Chat.
         info.addEventListener("click",()=>{document.getElementById("friendsBackdrop").hidden=true;void openProfile(profile.id);});
         const action=document.createElement("button");action.type="button";action.className="friend-person-action";
         if(relation?.status==="accepted"){
@@ -4137,16 +4136,6 @@ async function sendAiMessage(event) {
           const otherProfiles=await fetchFriendProfiles(relatedIds);
           const byId=new Map(otherProfiles.map(profile=>[profile.id,profile]));
           friendLatestMessagesById=new Map();
-          if(accepted.length){
-            const {data:recentMessages,error:messageError}=await supabaseClient.from("friend_messages").select("sender_id,recipient_id,content,created_at,read_at").or("sender_id.eq."+cloudUser.id+",recipient_id.eq."+cloudUser.id).order("created_at",{ascending:false}).limit(200);
-            if(messageError)throw messageError;
-            for(const message of recentMessages||[]){
-              const peerId=message.sender_id===cloudUser.id?message.recipient_id:message.sender_id;
-              if(friendLatestMessagesById.has(peerId))continue;
-              const sender=byId.get(message.sender_id);
-              friendLatestMessagesById.set(peerId,{content:String(message.content||"").replace(/\\s+/g," ").slice(0,90),mine:message.sender_id===cloudUser.id,unread:message.recipient_id===cloudUser.id&&!message.read_at,senderUsername:sender?.username||"friend",created_at:message.created_at});
-            }
-          }
           const incoming=pending.filter(row=>row.recipient_id===cloudUser.id);
           const outgoing=pending.filter(row=>row.sender_id===cloudUser.id);
           fillFriendList("incomingFriendRequests",incoming.map(row=>byId.get(row.sender_id)).filter(Boolean),"request");

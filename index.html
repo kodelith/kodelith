@@ -3744,10 +3744,31 @@ async function sendAiMessage(event) {
           row.append(info,actions);host.append(row);
         });
       }
+      function adminErrorText(value) {
+        if (typeof value === "string" && value.trim()) return value;
+        if (value instanceof Error && typeof value.message === "string" && value.message.trim()) return value.message;
+        if (value && typeof value === "object") {
+          for (const key of ["detail", "error", "message", "msg", "hint"]) {
+            const candidate = value[key];
+            if (typeof candidate === "string" && candidate.trim()) return candidate;
+            if (candidate && typeof candidate === "object") {
+              const nested = adminErrorText(candidate);
+              if (nested && nested !== "[object Object]") return nested;
+            }
+          }
+          try { return JSON.stringify(value); } catch {}
+        }
+        return String(value || "Unknown admin error.");
+      }
       async function invokeAdminControl(body){
         const {data,error}=await supabaseClient.functions.invoke("admin-control",{body});
-        if(error){let payload=null;try{payload=await error.context?.json();}catch{}throw new Error(payload?.detail||payload?.error||error.message||"Admin function failed.");}
-        if(!data?.ok)throw new Error(data?.error||"The admin request was not completed.");
+        if(error){
+          let payload=null;
+          try { if (error.context && typeof error.context.json === "function") payload=await error.context.json(); } catch {}
+          const message=payload?.detail||payload?.error||adminErrorText(error);
+          throw new Error(message);
+        }
+        if(!data?.ok)throw new Error(adminErrorText(data?.error||"The admin request was not completed."));
         return data;
       }
       async function loadAdminPanel(){

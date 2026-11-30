@@ -3339,12 +3339,12 @@ async function sendAiMessage(event) {
           previewSavedScroll={x:Number(data.x)||0,y:Number(data.y)||0};
         }
       });
-      function setPreviewDocument(markup, anchor = "") {
+      function setPreviewDocument(markup, anchor = "", forceReload = false) {
         if(markup===lastPreviewMarkup)return;
         const frame=elements.preview;
         const hadPreview=frame.dataset.kodelithPreviewReady==="true";
         lastPreviewMarkup=markup;
-        if(hadPreview && frame.contentWindow){
+        if(hadPreview && !forceReload && frame.contentWindow){
           try{frame.contentWindow.postMessage({type:"kodelith-preview-update",markup,anchor},"*");return;}catch(_){}
         }
         frame.addEventListener("load",()=>{
@@ -3438,7 +3438,8 @@ async function sendAiMessage(event) {
           const id = decodeURIComponent(String(anchor).replace(/^#/, ""));
           if (id) elements.preview.contentDocument?.getElementById(id)?.scrollIntoView();
         };
-        setPreviewDocument(html, anchor);
+        // Switching HTML pages must reload the iframe so their linked scripts execute.
+        setPreviewDocument(html, anchor, true);
       }
 
       let lastPreviewMarkup = "";

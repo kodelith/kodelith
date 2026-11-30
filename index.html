@@ -4215,12 +4215,16 @@ async function sendAiMessage(event) {
         catch (error) { console.warn("Kodelith presence heartbeat failed:", error); }
         try { await refreshAcceptedFriendProfiles(); }
         catch (error) { console.warn("Could not load online friends:", error); }
+        if (cloudUser?.id !== userId || friendsPresenceUserId !== userId) return;
+        let refreshRunning = false;
         friendsPresenceRefreshTimer = setInterval(async () => {
-          if (cloudUser?.id !== userId || !navigator.onLine) return;
+          if (cloudUser?.id !== userId || friendsPresenceUserId !== userId || !navigator.onLine || refreshRunning) return;
+          refreshRunning = true;
           try {
             await writePresenceHeartbeat();
             await refreshAcceptedFriendProfiles();
           } catch (error) { console.warn("Kodelith online status refresh failed:", error); }
+          finally { refreshRunning = false; }
         }, 30000);
       }
       async function openQuickFriendChat() {

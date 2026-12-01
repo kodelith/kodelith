@@ -21,6 +21,7 @@ nav  {
   text-align: center;
 }
 
+
 .centre{
 
   text-align: center;
@@ -50,19 +51,21 @@ nav  {
 }
 
 .image-container{
-  width: 900px;
+ 
   display: flex;
-  align-items: center;
-  justify-content: space-between;
 
-  gap: 30px;
-
+  justify-content: center;
+  gap: 5vw;
 }
 
 .image2{
-  width: 900px;
+  width: 920px;
   height: 600px;
-  margin: 13px;
+  
+  display: flex;
+ border-radius: 20px
+  -webkit-mask-image: radial-gradient(ellipse, black 65%, transparent 100%);
+  mask-image: radial-gradient(ellipse, black 90%, transparent 100%);
 }
 
 .last{

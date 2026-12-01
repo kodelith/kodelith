@@ -101,6 +101,9 @@
     .online-friend-avatar { width:28px; height:28px; display:grid; place-items:center; overflow:hidden; border-radius:50%; background:linear-gradient(135deg,#2563eb,#8b5cf6); color:#fff; font-size:12px; font-weight:750; }
     .online-friend-avatar img { width:100%; height:100%; object-fit:cover; }
     .online-friend-dot { position:absolute; right:-1px; bottom:-1px; width:10px; height:10px; border:2px solid var(--panel); border-radius:50%; background:var(--green); }
+    .pinned-friend-button { width:36px;height:36px;flex:0 0 36px;padding:2px;display:grid;place-items:center;position:relative;border:2px solid var(--accent);border-radius:50%;background:var(--panel);cursor:pointer; }
+    .pinned-friend-button[hidden] { display:none !important; }
+    .pinned-friend-button .online-friend-avatar { width:28px;height:28px; }
     .modal.settings-modal { width:min(620px,100%); max-height:min(82vh,760px); overflow:auto; }
     .settings-tabs { display:flex; gap:6px; border-bottom:1px solid var(--line); margin:14px 0; padding-bottom:8px; }
     .settings-tab { padding:7px 11px; border:1px solid var(--line); border-radius:7px; background:var(--panel-soft); color:var(--text); cursor:pointer; font:inherit; font-size:12px; }
@@ -132,6 +135,10 @@
     .profile-upload-button { width:100%; margin:9px 0 4px; padding:9px 10px; border:1px dashed var(--line-strong); border-radius:7px; background:var(--panel-soft); color:var(--text); cursor:pointer; font:inherit; font-size:12px; }
     .profile-upload-button:hover { border-color:var(--accent); background:var(--panel-raised); }
     .sidebar { width: 216px; flex: 0 0 216px; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--line); }
+    .sidebar-splitter { width:6px;flex:0 0 6px;position:relative;z-index:4;cursor:col-resize;touch-action:none;background:transparent; }
+    .sidebar-splitter::after { content:"";position:absolute;inset:0 2px;background:var(--line);transition:background .12s ease; }
+    .sidebar-splitter:hover::after,.sidebar-splitter.dragging::after,.sidebar-splitter:focus::after { background:var(--accent); }
+    .workspace.sidebar-collapsed .sidebar,.workspace.sidebar-collapsed .sidebar-splitter { display:none; }
     .projects-panel { padding:10px 9px 11px; border-bottom:1px solid var(--line); }
     .projects-panel-head { display:flex; align-items:center; justify-content:space-between; padding:0 5px 8px; color:var(--muted); font-size:10px; font-weight:750; letter-spacing:.11em; }
     .projects-count { margin-left:auto; margin-right:8px; padding:2px 6px; border-radius:10px; background:var(--panel-soft); color:var(--muted); font-size:10px; letter-spacing:0; }
@@ -1127,6 +1134,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
 @media(max-width:900px){.sidebar{width:190px;flex-basis:190px}.topbar{gap:8px;padding:0 9px}}
 @media(max-width:650px){
  .topbar{height:48px;flex-basis:48px}.sidebar,.activity-bar{display:none}
+ .sidebar-splitter{display:none}
  .editor-top{grid-column:1;grid-row:1}.main-area{grid-template-columns:minmax(0,1fr)}
  .editor-surface{grid-column:1;grid-row:2}.preview-area{grid-column:1;grid-row:3}
  .statusbar{height:22px;flex-basis:22px;gap:7px;font-size:10px}
@@ -1327,6 +1335,45 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
         place-items:center;
       }
       .file-type-icon{display:block;width:16px;height:16px;overflow:visible}
+      .split-editor-pane{
+        min-width:0;
+        flex:1 1 50%;
+        display:flex;
+        flex-direction:column;
+        border-left:1px solid var(--line);
+        background:var(--editor-bg);
+      }
+      .split-editor-pane[hidden]{display:none!important}
+      .split-editor-toolbar{
+        height:31px;
+        flex:0 0 31px;
+        display:flex;
+        align-items:center;
+        gap:7px;
+        padding:0 8px;
+        border-bottom:1px solid var(--line);
+        background:var(--panel);
+      }
+      .split-editor-toolbar label{color:var(--muted);font-size:9px;font-weight:750;letter-spacing:.08em}
+      .split-editor-toolbar select{
+        flex:1;min-width:0;height:23px;padding:0 5px;
+        border:1px solid var(--line);border-radius:3px;
+        background:var(--panel-raised);color:var(--text);font-size:11px;
+      }
+      .split-editor-toolbar button{
+        width:23px;height:23px;border:0;border-radius:4px;
+        background:transparent;color:var(--muted);cursor:pointer;font-size:17px;
+      }
+      .split-editor-toolbar button:hover{background:var(--hover-bg);color:var(--text)}
+      .split-editor-pane .CodeMirror{flex:1 1 auto;width:100%;height:auto;min-height:0}
+      .editor-surface.split-editor-open>.CodeMirror{flex:1 1 50%;width:50%;min-width:0}
+      .split-editor-pane>textarea{
+        flex:1 1 auto;min-width:0;min-height:0;width:100%;resize:none;
+        padding:16px 12px;border:0;outline:none;overflow:auto;
+        background:transparent;color:var(--text);font:13px/1.55 ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+      }
+      .friend-person-action.pin{padding:7px 8px;color:var(--muted)}
+      .friend-person-action.pin[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
       .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-tag{color:#569cd6}
       .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-attribute{color:#9cdcfe}
       .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-string{color:#ce9178}
@@ -1441,9 +1488,10 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
 
     <div class="workspace">
       <nav class="activity-bar" aria-label="Workspace tools">
-        <button class="activity-button active" type="button" title="Explorer" aria-label="Explorer">▤</button>
+        <button class="activity-button active" id="explorerActivity" type="button" title="Hide Explorer" aria-label="Toggle Explorer" aria-pressed="true">▤</button>
         <div class="activity-bottom"></div>
         <button class="activity-button online-friend-button" id="onlineFriendButton" type="button" title="No friends online" aria-label="No friends online" hidden></button>
+        <button class="activity-button pinned-friend-button" id="pinnedFriendButton" type="button" title="Pinned friend" aria-label="Chat with pinned friend" hidden></button>
         <button class="activity-button" id="adminActivity" type="button" title="Operator" aria-label="Operator" hidden>⌘</button>
         <button class="activity-button" id="importActivity" type="button" title="Import project" aria-label="Import project">↥</button>
         <button class="activity-button" id="settingsActivity" type="button" title="Settings" aria-label="Settings">⚙</button>
@@ -1476,6 +1524,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
           </div>
         </div>
       </aside>
+      <div class="sidebar-splitter" id="sidebarSplitter" role="separator" aria-label="Resize Explorer" aria-orientation="vertical" aria-valuemin="160" aria-valuemax="420" aria-valuenow="220" tabindex="0" title="Drag to resize Explorer; use Explorer to hide it"></div>
 
       <main class="main-area">
         <div class="editor-top">
@@ -1490,6 +1539,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
             <button class="toolbar-button" id="checkProjectButton" type="button" title="Check project for common problems">✓ Check</button>
           <button class="toolbar-button" id="terminalToggle" type="button" title="Toggle terminal (Control/Command + backtick)">⌘ Terminal</button>
           <button class="toolbar-button" id="runButton" type="button" title="Run preview (Ctrl+Enter)"><span aria-hidden="true">▶</span><span>Run</span></button>
+          <button class="toolbar-button" id="splitEditorToggle" type="button" title="Open a second editor to edit two files side by side" aria-pressed="false"><span aria-hidden="true">◫</span><span>Split editor</span></button>
           </div>
         </div>
         <section class="editor-surface" aria-label="Code editor">
@@ -1497,6 +1547,14 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
           <pre class="highlight-layer" id="highlightLayer" aria-hidden="true"><code id="highlightCode"></code></pre>
           <div class="css-color-decorations" id="cssColorDecorations" aria-label="CSS color swatches"></div>
           <textarea class="code-editor" id="codeEditor" aria-label="Code editor" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
+          <section class="split-editor-pane" id="splitEditorPane" aria-label="Second code editor" hidden>
+            <div class="split-editor-toolbar">
+              <label for="splitEditorFile">EDITING</label>
+              <select id="splitEditorFile" aria-label="File in second editor"></select>
+              <button id="splitEditorClose" type="button" title="Close split editor" aria-label="Close split editor">×</button>
+            </div>
+            <textarea id="splitCodeEditor" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Second code editor"></textarea>
+          </section>
           <div class="html-suggestions" id="htmlSuggestions" role="listbox" aria-label="HTML tag suggestions"><div class="html-suggestions-title">SUGGESTIONS</div><div id="htmlSuggestionItems"></div></div>
           <div class="empty-editor" id="emptyEditor">No files yet. Choose + in Explorer to create your first file.</div>
         </section>
@@ -2564,6 +2622,93 @@ button.addEventListener("click", () => {
         return extension === "html" || extension === "htm" ? "html" : extension === "css" ? "css" : extension === "js" || extension === "mjs" ? "js" : ["c","h","cc","cpp","cxx","hpp"].includes(extension) ? "c" : "other";
       }
 
+      let splitCodeMirror = null;
+      let splitEditorFile = "";
+      const splitEditorPane = document.getElementById("splitEditorPane");
+      const splitEditorFileSelect = document.getElementById("splitEditorFile");
+      const splitEditorTextarea = document.getElementById("splitCodeEditor");
+      const splitModeForFile = file => {
+        const kind = fileKind(file);
+        return kind === "html" ? "text/html" : kind === "css" ? "text/css" : kind === "js" ? "text/javascript" : kind === "c" ? "text/x-csrc" : "text/plain";
+      };
+      function ensureSplitEditor() {
+        if (splitCodeMirror || !window.CodeMirror) return;
+        splitCodeMirror = window.CodeMirror.fromTextArea(splitEditorTextarea, {
+          mode: "text/html",
+          theme: "eclipse",
+          lineNumbers: true,
+          lineWrapping: false,
+          tabSize: 2,
+          indentUnit: 2,
+          matchBrackets: true,
+          autoCloseBrackets: true,
+          autoCloseTags: false,
+          styleActiveLine: true,
+          viewportMargin: 20,
+        });
+        splitCodeMirror.on("change", () => {
+          const project = currentProject();
+          if (!project || !splitEditorFile || splitEditorFile === project.activeFile || !Object.hasOwn(project.files, splitEditorFile)) return;
+          const content = splitCodeMirror.getValue();
+          if (project.files[splitEditorFile] === content) return;
+          project.files[splitEditorFile] = content;
+          scheduleSave();
+          schedulePreview();
+          if (typeof scheduleOrbitContextSync === "function") scheduleOrbitContextSync();
+        });
+      }
+      splitEditorTextarea.addEventListener("input", () => {
+        if (splitCodeMirror) return;
+        const project = currentProject();
+        if (!project || !splitEditorFile || splitEditorFile === project.activeFile || !Object.hasOwn(project.files, splitEditorFile)) return;
+        const content = splitEditorTextarea.value;
+        if (project.files[splitEditorFile] === content) return;
+        project.files[splitEditorFile] = content;
+        scheduleSave();
+        schedulePreview();
+        if (typeof scheduleOrbitContextSync === "function") scheduleOrbitContextSync();
+      });
+      function refreshSplitEditor() {
+        if (splitEditorPane.hidden) return;
+        const project = currentProject();
+        if (!project) {
+          splitEditorPane.hidden = true;
+          document.getElementById("splitEditorToggle").setAttribute("aria-pressed", "false");
+          document.querySelector(".editor-surface").classList.remove("split-editor-open");
+          return;
+        }
+        const files = Object.keys(project.files).filter(file => file !== project.activeFile);
+        if (!files.length) {
+          splitEditorPane.hidden = true;
+          document.getElementById("splitEditorToggle").setAttribute("aria-pressed", "false");
+          document.querySelector(".editor-surface").classList.remove("split-editor-open");
+          showToast("Create another file before opening a split editor.");
+          return;
+        }
+        if (!files.includes(splitEditorFile)) {
+          const preferredKind = fileKind(project.activeFile) === "html" ? "css" : "html";
+          splitEditorFile = files.find(file => fileKind(file) === preferredKind) || files[0];
+        }
+        splitEditorFileSelect.replaceChildren();
+        for (const file of files) {
+          const option = document.createElement("option");
+          option.value = file;
+          option.textContent = file;
+          splitEditorFileSelect.append(option);
+        }
+        splitEditorFileSelect.value = splitEditorFile;
+        const content = project.files[splitEditorFile] ?? "";
+        ensureSplitEditor();
+        if (splitCodeMirror) {
+          splitCodeMirror.setOption("mode", splitModeForFile(splitEditorFile));
+          splitCodeMirror.setOption("autoCloseTags", fileKind(splitEditorFile) === "html");
+          if (splitCodeMirror.getValue() !== content) splitCodeMirror.setValue(content);
+          requestAnimationFrame(() => splitCodeMirror?.refresh());
+        } else if (splitEditorTextarea.value !== content) {
+          splitEditorTextarea.value = content;
+        }
+      }
+
       function createFileIcon(kind) {
         const icon = document.createElement("span");
         icon.className = `file-icon ${kind}`;
@@ -2610,6 +2755,9 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
           elements.projectsList.replaceChildren(); elements.fileList.replaceChildren(); elements.tabs.replaceChildren();
           elements.editor.dataset.file = ""; elements.editor.value = ""; elements.editor.hidden = true; elements.gutter.hidden = true; elements.emptyEditor.hidden = false;
           elements.editor.closest(".editor-surface").classList.remove("html-editing"); elements.statusFile.textContent = "NO FILE";
+          splitEditorPane.hidden = true;
+          document.getElementById("splitEditorToggle").setAttribute("aria-pressed", "false");
+          elements.editor.closest(".editor-surface").classList.remove("split-editor-open");
           for (const id of ["newFileButton","newFolderButton","explorerMoreButton"]) document.getElementById(id).hidden = true;
           const empty=document.createElement("div"); empty.className="explorer-empty-state";
           const message=document.createElement("span"); message.textContent="No files yet"; empty.append(message);
@@ -2796,6 +2944,7 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
         elements.statusFile.textContent = editorReady ? fileKind(activeFile).toUpperCase() : "NO FILE";
         elements.previewUrl.textContent = `kodelith://preview/${Object.keys(project.files).length ? (project.files["index.html"] ? "index.html" : "no-entry-file") : "empty"}`;
         renderCssColorDecorations(elements.editor.value);
+        refreshSplitEditor();
         // Rendering or switching editor tabs must never refresh the live preview.
       }
 
@@ -4132,6 +4281,10 @@ async function sendAiMessage(event) {
       let acceptedFriendProfilesById = new Map();
       let onlinePresenceById = new Map();
       let onlineFriendProfile = null;
+      const PINNED_FRIEND_STORAGE_KEY = "kodelith-pinned-friend-v1";
+      let pinnedFriendId = "";
+      try { pinnedFriendId = localStorage.getItem(PINNED_FRIEND_STORAGE_KEY) || ""; }
+      catch (error) { console.warn("Could not read the pinned friend setting:", error); }
       const LOCAL_TRASH_PREFIX = "orbit-trash-local-v1:";
       function localTrashKey() { return LOCAL_TRASH_PREFIX + (cloudUser ? cloudUser.id : "guest"); }
       function readLocalTrash() {
@@ -4488,6 +4641,64 @@ async function sendAiMessage(event) {
         button.title = "Chat with @" + String(profile.username || "friend") + " · online";
         button.setAttribute("aria-label", button.title);
       }
+      function renderPinnedFriendShortcut() {
+        const button = document.getElementById("pinnedFriendButton");
+        if (!button) return;
+        const profile = pinnedFriendId ? acceptedFriendProfilesById.get(pinnedFriendId) : null;
+        button.replaceChildren();
+        button.hidden = !profile;
+        if (!profile) return;
+        const avatar = document.createElement("span");
+        avatar.className = "online-friend-avatar";
+        const avatarUrl = String(profile.avatar_url || "");
+        if (/^https?:\/\//i.test(avatarUrl)) {
+          const image = document.createElement("img");
+          image.src = avatarUrl;
+          image.alt = "";
+          avatar.append(image);
+        } else {
+          avatar.textContent = (friendDisplayName(profile)[0] || "F").toUpperCase();
+        }
+        button.append(avatar);
+        if (onlinePresenceById.has(profile.id)) {
+          const dot = document.createElement("span");
+          dot.className = "online-friend-dot";
+          dot.setAttribute("aria-hidden", "true");
+          button.append(dot);
+        }
+        button.title = "Chat with pinned friend @" + String(profile.username || "friend");
+        button.setAttribute("aria-label", button.title);
+      }
+      function togglePinnedFriend(profile) {
+        if (!profile?.id || relationForFriend(profile.id)?.status !== "accepted") {
+          showToast("Only an accepted friend can be pinned.");
+          return;
+        }
+        const nextId = pinnedFriendId === profile.id ? "" : profile.id;
+        try {
+          if (nextId) localStorage.setItem(PINNED_FRIEND_STORAGE_KEY, nextId);
+          else localStorage.removeItem(PINNED_FRIEND_STORAGE_KEY);
+        } catch (error) {
+          console.error("Could not save the pinned friend:", error);
+          showToast("Could not save your pinned friend on this device.");
+          return;
+        }
+        pinnedFriendId = nextId;
+        renderPinnedFriendShortcut();
+        document.querySelectorAll(".friend-person-action.pin").forEach(button => {
+          const pinned = button.closest(".friend-person")?.dataset.userId === pinnedFriendId;
+          button.textContent = pinned ? "Pinned" : "Pin";
+          button.setAttribute("aria-pressed", String(pinned));
+          button.title = pinned ? "Unpin friend" : "Pin for quick chat";
+        });
+        showToast(nextId ? "Pinned @" + String(profile.username || "friend") + " for quick chat." : "Friend unpinned.");
+      }
+      function clearPinnedFriend() {
+        pinnedFriendId = "";
+        try { localStorage.removeItem(PINNED_FRIEND_STORAGE_KEY); }
+        catch (error) { console.warn("Could not clear the pinned friend setting:", error); }
+        renderPinnedFriendShortcut();
+      }
       async function writePresenceHeartbeat() {
         const userId = cloudUser && cloudUser.id;
         if (!userId || !supabaseClient || !navigator.onLine) return;
@@ -4528,6 +4739,7 @@ async function sendAiMessage(event) {
           onlinePresenceById = new Map((presenceRows || []).map(row => [row.user_id, Date.parse(row.last_seen_at) || Date.now()]));
         }
         renderOnlineFriendShortcut();
+        renderPinnedFriendShortcut();
       }
       function stopFriendsPresence() {
         if (friendsPresenceRefreshTimer) { clearInterval(friendsPresenceRefreshTimer); friendsPresenceRefreshTimer = null; }
@@ -4535,6 +4747,7 @@ async function sendAiMessage(event) {
         acceptedFriendProfilesById.clear();
         onlinePresenceById.clear();
         onlineFriendProfile = null;
+        renderPinnedFriendShortcut();
         const button = document.getElementById("onlineFriendButton");
         if (button) { button.hidden = true; button.replaceChildren(); }
       }
@@ -4568,6 +4781,14 @@ async function sendAiMessage(event) {
         if (!onlineFriendProfile) return;
         await openChat(onlineFriendProfile, false);
       }
+      async function openPinnedFriendChat() {
+        const profile = pinnedFriendId ? acceptedFriendProfilesById.get(pinnedFriendId) : null;
+        if (!profile) {
+          showToast("Your pinned friend is unavailable. Open Friends to check your list.");
+          return;
+        }
+        await openChat(profile, false);
+      }
       function makeFriendPersonCard(profile,relation,kind="person") {
         const row=document.createElement("article");row.className="friend-person";row.dataset.userId=profile.id;
         const avatar=document.createElement("button");avatar.type="button";avatar.className="friend-person-avatar";
@@ -4592,8 +4813,9 @@ async function sendAiMessage(event) {
         if(relation?.status==="accepted"){
           const actions=document.createElement("div");actions.className="friend-card-actions";
           const message=document.createElement("button");message.type="button";message.className="friend-person-action message";message.textContent="Message";message.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();void openChat(profile);});
+          const pin=document.createElement("button");pin.type="button";pin.className="friend-person-action pin";pin.textContent=pinnedFriendId===profile.id?"Pinned":"Pin";pin.setAttribute("aria-pressed",String(pinnedFriendId===profile.id));pin.title=pinnedFriendId===profile.id?"Unpin friend":"Pin for quick chat";pin.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();togglePinnedFriend(profile);});
           action.textContent="Remove";action.title="Remove friend";action.addEventListener("click",()=>void removeFriend(relation.id));
-          actions.append(message,action);row.append(avatar,info,actions);return row;
+          actions.append(message,pin,action);row.append(avatar,info,actions);return row;
         }else if(relation?.status==="pending"&&relation.recipient_id===cloudUser.id){
           action.textContent="Accept";action.classList.add("primary");action.addEventListener("click",()=>void acceptFriendRequest(relation.id));
         }else if(relation?.status==="pending"){
@@ -4632,6 +4854,7 @@ async function sendAiMessage(event) {
           const acceptedProfiles=accepted.map(row=>byId.get(row.sender_id===cloudUser.id?row.recipient_id:row.sender_id)).filter(Boolean);
           acceptedFriendProfilesById=new Map(acceptedProfiles.map(profile=>[profile.id,profile]));
           renderOnlineFriendShortcut();
+          renderPinnedFriendShortcut();
           friendLatestMessagesById=new Map();
           const incoming=pending.filter(row=>row.recipient_id===cloudUser.id);
           const outgoing=pending.filter(row=>row.sender_id===cloudUser.id);
@@ -4673,7 +4896,7 @@ async function sendAiMessage(event) {
       async function removeFriend(id) {
         const ok=await askForConfirmation({title:"Remove friend?",description:"This person will no longer be able to view your shared website previews.",confirmText:"Remove friend"});
         if(!ok)return;
-        try{const {error}=await supabaseClient.from("friend_requests").delete().eq("id",id);if(error)throw error;showToast("Friend removed.");await loadFriendsHub(document.getElementById("friendSearchInput").value.trim());}
+        try{const relation=friendRequestRows.find(row=>row.id===id);const friendId=relation?(relation.sender_id===cloudUser.id?relation.recipient_id:relation.sender_id):"";const {error}=await supabaseClient.from("friend_requests").delete().eq("id",id);if(error)throw error;if(friendId&&friendId===pinnedFriendId)clearPinnedFriend();showToast("Friend removed.");await loadFriendsHub(document.getElementById("friendSearchInput").value.trim());}
         catch(error){console.error(error);showToast("Could not remove this friend.");}
       }
       function setFriendsTab(tab) {
@@ -5623,6 +5846,7 @@ async function sendAiMessage(event) {
       elements.profileButton.addEventListener("click",()=>void openProfile());
       document.getElementById("friendsActivity").addEventListener("click",openFriends);
       document.getElementById("onlineFriendButton").addEventListener("click",()=>void openQuickFriendChat());
+      document.getElementById("pinnedFriendButton").addEventListener("click",()=>void openPinnedFriendChat());
       document.getElementById("friendsFindTab").addEventListener("click",()=>setFriendsTab("find"));
       document.getElementById("friendsYourTab").addEventListener("click",()=>setFriendsTab("your"));
       document.getElementById("friendsRequestsTab").addEventListener("click",()=>{setFriendsTab("requests");void loadFriendsHub(document.getElementById("friendSearchInput").value.trim());});
@@ -5935,6 +6159,112 @@ async function sendAiMessage(event) {
       });
       const previewSplitter = document.getElementById("previewSplitter");
       const mainArea = previewSplitter.closest(".main-area");
+      const explorerWorkspace = document.querySelector(".workspace");
+      const explorerSidebar = document.querySelector(".sidebar");
+      const explorerSplitter = document.getElementById("sidebarSplitter");
+      const explorerButton = document.getElementById("explorerActivity");
+      const explorerWidthStorageKey = "kodelith-explorer-width";
+      const explorerCollapsedStorageKey = "kodelith-explorer-collapsed";
+      const applyExplorerWidth = width => {
+        const activityWidth = document.querySelector(".activity-bar").getBoundingClientRect().width;
+        const maximumWidth = Math.max(160, Math.min(420, explorerWorkspace.clientWidth - activityWidth - 326));
+        const nextWidth = Math.max(160, Math.min(maximumWidth, Math.round(width)));
+        explorerSidebar.style.width = nextWidth + "px";
+        explorerSidebar.style.flexBasis = nextWidth + "px";
+        explorerSplitter.setAttribute("aria-valuenow", String(nextWidth));
+        explorerSplitter.setAttribute("aria-valuemax", String(maximumWidth));
+      };
+      const setExplorerCollapsed = collapsed => {
+        explorerWorkspace.classList.toggle("sidebar-collapsed", collapsed);
+        explorerButton.classList.toggle("active", !collapsed);
+        explorerButton.setAttribute("aria-pressed", String(!collapsed));
+        explorerButton.title = collapsed ? "Show Explorer" : "Hide Explorer";
+        try { localStorage.setItem(explorerCollapsedStorageKey, String(collapsed)); }
+        catch (error) { console.warn("Could not save the Explorer visibility setting:", error); }
+        requestAnimationFrame(() => { codeMirror?.refresh(); splitCodeMirror?.refresh(); });
+      };
+      let savedExplorerWidth = 216;
+      try {
+        const storedWidth = Number(localStorage.getItem(explorerWidthStorageKey));
+        if (Number.isFinite(storedWidth) && storedWidth >= 160 && storedWidth <= 420) savedExplorerWidth = storedWidth;
+      } catch (error) { console.warn("Could not read the Explorer width setting:", error); }
+      applyExplorerWidth(savedExplorerWidth);
+      try { setExplorerCollapsed(localStorage.getItem(explorerCollapsedStorageKey) === "true"); }
+      catch (error) { console.warn("Could not read the Explorer visibility setting:", error); }
+      explorerButton.addEventListener("click", () => setExplorerCollapsed(!explorerWorkspace.classList.contains("sidebar-collapsed")));
+      let explorerDragPointerId = null;
+      const persistExplorerWidth = () => {
+        const width = explorerSidebar.getBoundingClientRect().width;
+        try { localStorage.setItem(explorerWidthStorageKey, String(Math.round(width))); }
+        catch (error) { console.warn("Could not save the Explorer width setting:", error); }
+        requestAnimationFrame(() => { codeMirror?.refresh(); splitCodeMirror?.refresh(); });
+      };
+      explorerSplitter.addEventListener("pointerdown", event => {
+        if (window.matchMedia("(max-width: 650px)").matches || explorerWorkspace.classList.contains("sidebar-collapsed")) return;
+        explorerDragPointerId = event.pointerId;
+        explorerSplitter.setPointerCapture(event.pointerId);
+        explorerSplitter.classList.add("dragging");
+        event.preventDefault();
+      });
+      explorerSplitter.addEventListener("pointermove", event => {
+        if (explorerDragPointerId !== event.pointerId) return;
+        const activityBounds = document.querySelector(".activity-bar").getBoundingClientRect();
+        applyExplorerWidth(event.clientX - activityBounds.right);
+      });
+      const stopExplorerDrag = event => {
+        if (explorerDragPointerId === null || (event && explorerDragPointerId !== event.pointerId)) return;
+        explorerDragPointerId = null;
+        explorerSplitter.classList.remove("dragging");
+        persistExplorerWidth();
+      };
+      explorerSplitter.addEventListener("pointerup", stopExplorerDrag);
+      explorerSplitter.addEventListener("pointercancel", stopExplorerDrag);
+      explorerSplitter.addEventListener("lostpointercapture", stopExplorerDrag);
+      explorerSplitter.addEventListener("keydown", event => {
+        if (event.key === "Home") {
+          event.preventDefault();
+          applyExplorerWidth(216);
+          persistExplorerWidth();
+        } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          event.preventDefault();
+          const current = explorerSidebar.getBoundingClientRect().width;
+          applyExplorerWidth(current + (event.key === "ArrowRight" ? 16 : -16));
+          persistExplorerWidth();
+        }
+      });
+      const splitEditorToggle = document.getElementById("splitEditorToggle");
+      splitEditorToggle.addEventListener("click", () => {
+        if (!splitEditorPane.hidden) {
+          splitEditorPane.hidden = true;
+          splitEditorToggle.setAttribute("aria-pressed", "false");
+          document.querySelector(".editor-surface").classList.remove("split-editor-open");
+          requestAnimationFrame(() => { codeMirror?.refresh(); splitCodeMirror?.refresh(); });
+          return;
+        }
+        const project = currentProject();
+        if (!project || Object.keys(project.files).length < 2) {
+          showToast("Create another file before opening a split editor.");
+          return;
+        }
+        splitEditorPane.hidden = false;
+        splitEditorToggle.setAttribute("aria-pressed", "true");
+        document.querySelector(".editor-surface").classList.add("split-editor-open");
+        refreshSplitEditor();
+      });
+      document.getElementById("splitEditorClose").addEventListener("click", () => {
+        splitEditorPane.hidden = true;
+        splitEditorToggle.setAttribute("aria-pressed", "false");
+        document.querySelector(".editor-surface").classList.remove("split-editor-open");
+        requestAnimationFrame(() => { codeMirror?.refresh(); splitCodeMirror?.refresh(); });
+      });
+      splitEditorFileSelect.addEventListener("change", () => {
+        splitEditorFile = splitEditorFileSelect.value;
+        refreshSplitEditor();
+      });
+      if (window.ResizeObserver) {
+        new ResizeObserver(() => requestAnimationFrame(() => { codeMirror?.refresh(); splitCodeMirror?.refresh(); }))
+          .observe(document.querySelector(".editor-surface"));
+      }
       let previewDrag = null;
       previewSplitter.addEventListener("pointerdown", event => {
         if (window.matchMedia("(max-width: 650px)").matches) return;
@@ -5986,6 +6316,7 @@ async function sendAiMessage(event) {
         if (!isVisible) layout.style.removeProperty("grid-template-columns");
         button.classList.toggle("active", !isVisible);
         button.setAttribute("aria-pressed", String(!isVisible));
+        requestAnimationFrame(() => { codeMirror?.refresh(); splitCodeMirror?.refresh(); });
       });
       document.addEventListener("keydown", event => {
         if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "p") {

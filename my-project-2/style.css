@@ -55,7 +55,6 @@ nav  {
   align-items: center;
   justify-content: space-between;
 
-
   gap: 30px;
 
 }
@@ -133,9 +132,9 @@ nav  {
 .menu-head{
   text-align: center;
   margin: 1%;
-font-size: 4vh ; 
+  font-size: 4vh ;
   color: #0707cf;
- text-shadow: 2px 2px 2px purple;
+  text-shadow: 2px 2px 2px purple;
   font-family:'Poppins', sans-serif;
 }
 .cartMessage{
@@ -143,109 +142,98 @@ font-size: 4vh ;
   color: red;
   font-size: 20px;
   display: none;
-  
+
 }
 
-
-
-
-
-
-
-
-
-
 #cartItems {
-    width: 90%;
-    max-width: 1000px;
-    margin: 25px auto;
+  width: 90%;
+  max-width: 1000px;
+  margin: 25px auto;
 }
 
 .cart-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 20px;
-    padding: 20px;
-    margin-bottom: 15px;
-    background: white;
-    border: 1px solid #ddd;
-    border-radius: 12px;
-    color: #222;
-    font-family: Arial, sans-serif;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 20px;
+  margin-bottom: 15px;
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 12px;
+  color: #222;
+  font-family: Arial, sans-serif;
 }
 
 .cart-info h3 {
-    font-size: 22px;
-    margin: 0 0 8px;
-    color: #222;
+  font-size: 22px;
+  margin: 0 0 8px;
+  color: #222;
 }
 
 .cart-info p {
-    font-size: 16px;
-    color: #666;
-    margin: 0;
+  font-size: 16px;
+  color: #666;
+  margin: 0;
 }
 
 .quantity-controls {
-    display: flex;
-    align-items: center;
-    gap: 15px;
+  display: flex;
+  align-items: center;
+  gap: 15px;
 }
 
 .quantity-controls button {
-    width: 38px;
-    height: 38px;
-    border: none;
-    border-radius: 7px;
-    background: #e63946;
-    color: white;
-    font-size: 22px;
-    cursor: pointer;
+  width: 38px;
+  height: 38px;
+  border: none;
+  border-radius: 7px;
+  background: #e63946;
+  color: white;
+  font-size: 22px;
+  cursor: pointer;
 }
 
 .quantity-controls span {
-    font-size: 20px;
-    font-weight: bold;
-    color: #222;
+  font-size: 20px;
+  font-weight: bold;
+  color: #222;
 }
 
 .cart-item strong {
-    font-size: 19px;
-    color: #c70000;
+  font-size: 19px;
+  color: #c70000;
 }
 
 #total {
-    text-align: center;
-    font-size: 28px;
-    color: #222;
-    margin: 30px;
+  text-align: center;
+  font-size: 28px;
+  color: #222;
+  margin: 30px;
 }
 
 @media (max-width: 600px) {
-    .cart-item {
-        flex-wrap: wrap;
-        gap: 12px;
-    }
+  .cart-item {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
 
-    .cart-info {
-        width: 100%;
-    }
+.cart-info {
+  width: 100%;
+}
 }
 .cartMessage {
-    display: none;
+  display: none;
 }
 .lasts{
   text-align: center;
   font-size: 4vh;
   margin:45px;
-    color: #540754;
-  
-  
-  
+  color: #540754;
+
 }
-  
+
 .qr{
-margin-left: 42vw
+  margin-left: 42vw
 
 }

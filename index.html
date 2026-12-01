@@ -546,6 +546,11 @@
   .admin-user-tools{display:flex;align-items:center;gap:8px}.admin-user-tools button{padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel);cursor:pointer;font:inherit;font-size:11px;color:var(--text)}
   .admin-user-list{display:grid;gap:6px;max-height:42vh;overflow:auto}.admin-user-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel-raised)}
   .admin-user-name{min-width:0;font-size:12px;font-weight:700;overflow-wrap:anywhere}.admin-user-meta{margin-top:4px;color:var(--muted);font-size:10px}.admin-user-actions{display:flex;align-items:center;gap:7px;flex-shrink:0}.admin-user-status{font-size:10px;color:var(--green)}.admin-user-status.banned{color:var(--red)}.admin-user-actions button,.admin-footer button{padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);cursor:pointer;font:inherit;font-size:11px}.admin-user-actions button.danger{color:var(--red)}
+  .admin-user-filter{padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--text);font:inherit;font-size:12px}
+  .admin-user-row{transition:border-color .15s ease,background .15s ease,transform .15s ease}.admin-user-row:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:var(--panel)}
+  .admin-user-actions button,.admin-user-tools button,.admin-footer button{transition:background .14s ease,border-color .14s ease,color .14s ease,transform .14s ease}
+  .admin-user-actions button:hover,.admin-user-tools button:hover,.admin-footer button:hover{border-color:var(--accent);transform:translateY(-1px)}
+  @media(max-width:620px){.admin-user-tools{width:100%}.admin-user-filter{flex:1;min-width:120px}}
   .admin-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;color:var(--muted);font-size:10px}
   @media(max-width:620px){.admin-modal{padding:15px}.admin-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-user-row{align-items:flex-start}.admin-footer{align-items:flex-start;flex-direction:column}.admin-user-tools{flex-wrap:wrap}.admin-user-tools input{width:100%}}
 </style>
@@ -1382,10 +1387,28 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-number{color:#b5cea8}
       .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-property{color:#9cdcfe}
       .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-operator{color:#d4d4d4}
-      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-tag{color:#800000}
-      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-attribute{color:#0451a5}
-      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-string{color:#a31515}
-      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-comment{color:#008000}
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse{background:#fff;color:#1f1f1f}
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-tag,
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-qualifier{color:#800000}
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-attribute{color:#e50000}
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-string,
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-string-2{color:#a31515}
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-comment{color:#008000;font-style:italic}
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-keyword,
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-atom{color:#0000ff}
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-number{color:#098658}
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-property,
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-variable-3{color:#0451a5}
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-def{color:#795e26}
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-variable-2{color:#001080}
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-operator{color:#333}
+      .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-bracket,
+      .editor-surface.codemirror-ready .CodeMirror.cm-s-eclipse .cm-punctuation{color:#333}
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror-gutters{background:#f3f3f3;border-right:1px solid #e1e1e1}
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror-linenumber{color:#858585}
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror-activeline-background{background:#f7faff}
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror-selected,
+      body:not(.dark-theme) .editor-surface.codemirror-ready .CodeMirror-focused .CodeMirror-selected{background:#add6ff!important}
       @media(max-width:760px){.tab:hover,.tab:focus-visible,.tab:focus-within{flex-basis:220px}}
       .tab-close{
         width:20px;
@@ -1460,6 +1483,26 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
   .file-row.orbit-dragging{opacity:.45}
   .explorer-folder-row.orbit-drop-target{background:var(--selected-bg)!important;outline:1px dashed var(--accent);outline-offset:-1px}
   .file-list.orbit-drop-root{background:color-mix(in srgb,var(--accent) 7%,transparent);outline:1px dashed var(--accent);outline-offset:-3px}
+  .ai-panel{top:58px;bottom:24px;width:var(--ai-panel-width,min(440px,96vw));border-left:1px solid var(--line);box-shadow:-12px 0 36px #00000012}
+  .ai-panel:not([hidden]){animation:ai-panel-enter .2s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes ai-panel-enter{from{opacity:.75;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}
+  .ai-head{border-bottom:1px solid var(--line)}
+  .ai-composer{padding:14px;border-top:1px solid var(--line)}
+  .ai-composer textarea{border-radius:8px;transition:border-color .15s,box-shadow .15s}
+  .ai-send,.ai-apply{transition:filter .15s,transform .15s}
+  .ai-send:hover:not(:disabled),.ai-apply:hover{filter:brightness(.94);transform:translateY(-1px)}
+  .tab,.activity-button,.toolbar-button,.file-row,.project-item,.preview-splitter,.sidebar-splitter{transition-duration:.14s}
+  .workspace{transition:margin-right .2s cubic-bezier(.2,.8,.2,1)}
+  @media(min-width:1220px){
+    body.ai-panel-open{--ai-panel-width:min(360px,29vw)}
+    body.ai-panel-open .workspace{margin-right:var(--ai-panel-width)}
+  }
+  @media(max-width:1219px){body.ai-panel-open .workspace{margin-right:0}}
+  @media(max-width:650px){.ai-panel{top:48px;bottom:22px;width:min(100vw,440px)}}
+  @media(prefers-reduced-motion:reduce){
+    .workspace,.ai-composer textarea,.ai-send,.ai-apply{transition:none!important}
+    .ai-panel:not([hidden]){animation:none}
+  }
 </style>
 </head>
 <body>
@@ -1821,7 +1864,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
     <section class="modal admin-modal" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
       <header class="admin-header"><div><span class="admin-eyebrow">KODELITH OPERATOR</span><h2 id="adminTitle">Operator</h2><p>Owner-only account and platform controls.</p></div><button type="button" id="adminClose" aria-label="Close admin console">×</button></header>
       <div class="admin-stats" id="adminStats"><div class="settings-empty">Loading platform stats…</div></div>
-      <div class="admin-users-head"><div><strong>Accounts</strong><small id="adminUserCount">Loading accounts…</small></div><div class="admin-user-tools"><button type="button" id="adminInviteButton">＋ Add user</button><input id="adminUserSearch" type="search" placeholder="Search username…" aria-label="Search accounts"></div></div>
+      <div class="admin-users-head"><div><strong>Accounts</strong><small id="adminUserCount">Loading accounts…</small></div><div class="admin-user-tools"><select class="admin-user-filter" id="adminUserFilter" aria-label="Filter accounts"><option value="all">All accounts</option><option value="active">Active</option><option value="banned">Temporarily banned</option><option value="admins">Admins</option><option value="never-signed-in">Never signed in</option></select><select class="admin-user-filter" id="adminUserSort" aria-label="Sort accounts"><option value="recent">Recently active</option><option value="joined">Recently joined</option><option value="username">Username A–Z</option></select><button type="button" id="adminInviteButton">＋ Add user</button><input id="adminUserSearch" type="search" placeholder="Search accounts…" aria-label="Search accounts"></div></div>
       <div class="admin-user-list" id="adminUserList"><div class="settings-empty">Loading accounts…</div></div>
       <div class="admin-footer"><span>Operator actions are checked by the server on every request.</span><button type="button" id="adminRefresh">Refresh</button></div>
     </section>
@@ -3158,6 +3201,7 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
         setAiSetupMessage("Active key cleared from this tab.",true);
       }
       function showAiPanel() {
+        document.body.classList.add("ai-panel-open");
         elements.aiPanel.hidden=false;
         elements.aiToggle.classList.add("active");
         const project=currentProject(),count=project?Object.keys(project.files||{}).length:0;
@@ -3166,6 +3210,13 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
         if(filesLabel)filesLabel.textContent=count+" file"+(count===1?"":"s");
         if(aiApiKey&&aiProviderConfig){document.getElementById("aiSetup").hidden=true;elements.aiMessages.hidden=false;elements.aiForm.hidden=false;elements.aiPrompt.focus();}
         else openAiSetup();
+        requestAnimationFrame(()=>{codeMirror?.refresh();splitCodeMirror?.refresh();});
+      }
+      function closeAiPanel() {
+        elements.aiPanel.hidden=true;
+        elements.aiToggle.classList.remove("active");
+        document.body.classList.remove("ai-panel-open");
+        window.setTimeout(()=>{codeMirror?.refresh();splitCodeMirror?.refresh();},220);
       }
       document.getElementById("aiProvider").addEventListener("change",updateAiProviderPreset);
       document.getElementById("aiConnectButton").addEventListener("click",connectAiProvider);
@@ -4185,16 +4236,33 @@ async function sendAiMessage(event) {
         [["Users",stats.users],["Projects",stats.projects],["Deployments",stats.deployments],["Bin items",stats.trash_items]].forEach(([label,value])=>{const card=document.createElement("div");card.className="admin-stat";const name=document.createElement("span");name.textContent=label;const count=document.createElement("strong");count.textContent=Number(value||0).toLocaleString();card.append(name,count);host.append(card);});
       }
       function renderAdminUsers(){
-        const host=document.getElementById("adminUserList");host.replaceChildren();const query=document.getElementById("adminUserSearch").value.trim().toLowerCase();
-        const rows=adminUsersCache.filter(user=>String(user.username||"").toLowerCase().includes(query)||String(user.display_name||"").toLowerCase().includes(query));
-        document.getElementById("adminUserCount").textContent=rows.length+" of "+adminUsersCache.length+" accounts";
+        const host=document.getElementById("adminUserList");host.replaceChildren();
+        const query=document.getElementById("adminUserSearch").value.trim().toLowerCase();
+        const filter=document.getElementById("adminUserFilter").value;
+        const sort=document.getElementById("adminUserSort").value;
+        const rows=adminUsersCache.filter(user=>{
+          const matchesQuery=[user.username,user.display_name,user.email].some(value=>String(value||"").toLowerCase().includes(query));
+          const matchesFilter=filter==="admins"?Boolean(user.is_admin)
+            :filter==="banned"?Boolean(user.banned)
+            :filter==="active"?!user.banned
+            :filter==="never-signed-in"?!user.last_sign_in_at
+            :true;
+          return matchesQuery&&matchesFilter;
+        });
+        rows.sort((a,b)=>{
+          if(sort==="username")return String(a.username||"").localeCompare(String(b.username||""));
+          const field=sort==="joined"?"created_at":"last_sign_in_at";
+          return (Date.parse(b[field]||"")||0)-(Date.parse(a[field]||"")||0);
+        });
+        document.getElementById("adminUserCount").textContent=rows.length+" shown · "+adminUsersCache.length+" total";
         if(!rows.length){const empty=document.createElement("div");empty.className="settings-empty";empty.textContent="No matching accounts.";host.append(empty);return;}
         rows.forEach(user=>{
           const row=document.createElement("div");row.className="admin-user-row";const info=document.createElement("div");info.style.minWidth="0";
-          const name=document.createElement("div");name.className="admin-user-name";name.textContent=(user.display_name?user.display_name+" · ":"")+"@"+user.username;
+          const username=String(user.username||"unknown");
+          const name=document.createElement("div");name.className="admin-user-name";name.textContent=(user.display_name?user.display_name+" · ":"")+"@"+username;
           const meta=document.createElement("div");meta.className="admin-user-meta";meta.textContent="Joined "+(user.created_at?new Date(user.created_at).toLocaleDateString():"Unknown")+" · "+(user.last_sign_in_at?"Last active "+new Date(user.last_sign_in_at).toLocaleDateString():"Never signed in");info.append(name,meta);
           const actions=document.createElement("div");actions.className="admin-user-actions";const status=document.createElement("span");status.className="admin-user-status"+(user.banned?" banned":"");status.textContent=user.is_admin?"ADMIN":user.banned?"BANNED"+(user.banned_until?" · "+new Date(user.banned_until).toLocaleString():""):"ACTIVE";actions.append(status);
-          if(!user.is_admin){const button=document.createElement("button");button.type="button";button.className=user.banned?"":"danger";button.textContent=user.banned?"Restore":"Temporary ban";button.addEventListener("click",()=>changeAdminUserStatus(user.id,!user.banned,user.username));actions.append(button);}
+          if(!user.is_admin){const button=document.createElement("button");button.type="button";button.className=user.banned?"":"danger";button.textContent=user.banned?"Restore":"Temporary ban";button.addEventListener("click",()=>changeAdminUserStatus(user.id,!user.banned,username));actions.append(button);}
           row.append(info,actions);host.append(row);
         });
       }
@@ -4263,6 +4331,8 @@ async function sendAiMessage(event) {
       });
 
       document.getElementById("adminUserSearch").addEventListener("input",renderAdminUsers);
+      document.getElementById("adminUserFilter").addEventListener("change",renderAdminUsers);
+      document.getElementById("adminUserSort").addEventListener("change",renderAdminUsers);
       document.getElementById("adminBackdrop").addEventListener("click",event=>{if(event.target===event.currentTarget)event.currentTarget.hidden=true;});
       let profileRecord = null;
       let profileViewOwnerId = null;
@@ -5996,8 +6066,8 @@ async function sendAiMessage(event) {
             document.getElementById("formatButton").addEventListener("click",formatCurrentCode);
       document.getElementById("undoButton").addEventListener("click",undoOrbit);
       document.getElementById("redoButton").addEventListener("click",redoOrbit);
-      elements.aiToggle.addEventListener("click", () => elements.aiPanel.hidden ? showAiPanel() : (elements.aiPanel.hidden = true, elements.aiToggle.classList.remove("active")));
-      elements.aiClose.addEventListener("click", () => { elements.aiPanel.hidden = true; elements.aiToggle.classList.remove("active"); });
+      elements.aiToggle.addEventListener("click", () => elements.aiPanel.hidden ? showAiPanel() : closeAiPanel());
+      elements.aiClose.addEventListener("click", closeAiPanel);
       elements.aiForm.addEventListener("submit", sendAiMessage);
       document.getElementById("aiClear").addEventListener("click",clearAiConversation);
       elements.aiMessages.addEventListener("click",event=>{const button=event.target.closest("[data-ai-prompt]");if(!button)return;elements.aiPrompt.value=button.dataset.aiPrompt||"";elements.aiPrompt.focus();elements.aiForm.requestSubmit();});

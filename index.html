@@ -2636,8 +2636,10 @@ button.addEventListener("click", () => {
         adminAccess=false;document.getElementById("adminActivity").hidden=true;document.getElementById("adminBackdrop").hidden=true;
         profileRecord = null;
         shopBalance=0;shopEntitlements={};shopTransactions=[];shopClaims=[];
-        setOrbitTheme("light");themeToggle.title="Unlock Midnight theme in the Kodelith Shop";
-        renderPinnedFriendShortcut();
+        let savedTheme="light";try{savedTheme=localStorage.getItem("orbit-theme")||"light";}catch{}
+        setOrbitTheme("light");if(savedTheme==="dark"){try{localStorage.setItem("orbit-theme","dark");}catch{}}
+        themeToggle.title="Unlock Midnight theme in the Kodelith Shop";
+        acceptedFriendProfilesById=new Map();onlinePresenceById=new Map();renderPinnedFriendShortcut();
         elements.storageCopy.textContent = "Sign in to save your projects to your account and open them on another device.";
         elements.saveLabel.textContent = "Saved locally";
         elements.saveDot.style.background = "var(--green)";
@@ -5393,9 +5395,9 @@ async function sendAiMessage(event) {
 
       function createProject(name) {
         const projectName = name.trim();
+        if (!projectName) return false;
         const projectLimit=2+Number(shopEntitlements.launch_slot||0);
         if(Object.keys(state.projects||{}).length>=projectLimit){showToast("You have used all "+projectLimit+" website slots. Unlock another slot in the Kodelith Shop.");openShop();return false;}
-        if (!projectName) return false;
         const id = makeProjectId(projectName);
         state.projects[id] = makeStarterProject(projectName);
         state.activeProject = id;

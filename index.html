@@ -4566,7 +4566,7 @@ async function sendAiMessage(event) {
         try {
           const {data,error}=await supabaseClient.from("profiles").select("username,display_name,avatar_url,is_verified,has_shop_badge").eq("id",cloudUser.id).maybeSingle();
           if(error) throw error;
-          if(data) { profileRecord={...(profileRecord||{}),...data}; renderProfileAvatar(data.avatar_url,data.display_name||data.username||fallback); }
+          if(data) { profileRecord={...(profileRecord||{}),...data}; renderProfileAvatar(data.avatar_url,data.display_name||data.username||fallback); updateVerifiedProfileBadge(); }
         } catch(error) { console.warn("Could not load profile avatar:",error); }
       }
 
@@ -4582,7 +4582,7 @@ async function sendAiMessage(event) {
           img.addEventListener("error",()=>{img.remove();const fallback=document.createElement("span");fallback.textContent=(displayName.trim()[0]||"O").toUpperCase();avatar.append(fallback);},{once:true});avatar.append(img);
         } else {const fallback=document.createElement("span");fallback.textContent=(displayName.trim()[0]||"O").toUpperCase();avatar.append(fallback);}
         const name=document.getElementById("profileViewName");name.replaceChildren(document.createTextNode(displayName));
-        if(record.is_verified||username.toLowerCase()==="sagar"){const tick=document.createElement("span");tick.className="profile-view-verified";tick.textContent="✓";tick.title="Kodelith profile badge · cosmetic";tick.setAttribute("aria-label","Kodelith profile badge");name.append(tick);}
+        if(record.is_verified||record.has_shop_badge||username.toLowerCase()==="sagar"){const tick=document.createElement("span");tick.className="profile-view-verified";tick.textContent="✓";tick.title=record.is_verified?"Verified account":"Kodelith profile badge · cosmetic, not identity verification";tick.setAttribute("aria-label",record.is_verified?"Verified account":"Kodelith profile badge");name.append(tick);}
         document.getElementById("profileViewBio").textContent=String(record.bio||"");
         const projects=document.getElementById("profileViewProjects");projects.replaceChildren();
         if(!profilePreviewRows.length){

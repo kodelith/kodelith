@@ -93,7 +93,8 @@
     .activity-button.active { border-left-color: var(--accent); }
     .activity-bottom { flex:1 1 auto; min-height:0; }
     .profile-activity { position:relative; margin-top:4px; border-top:1px solid var(--line); padding-top:7px; width:36px; height:36px; border-radius:50%; overflow:visible; border:2px solid var(--line-strong); padding:0; }
-    #friendsActivity { position:relative; }
+    #friendsActivity { position:relative;display:grid;place-items:center;overflow:hidden; }
+    #friendsActivity img{width:23px;height:23px;max-width:100%;max-height:100%;display:block;object-fit:contain;border-radius:5px;pointer-events:none;}
     #friendsActivity,#friendsActivity:hover,#friendsActivity:focus,#friendsActivity:focus-visible,#friendsActivity.active { color:var(--muted)!important; border-left-color:transparent!important; background:transparent!important; outline:none!important; box-shadow:none!important; }
     .friends-tabs #friendCount,.friends-tabs #friendRequestCount { display:none!important; }
     .online-friend-button { position:relative; width:36px; height:36px; flex:0 0 36px; padding:2px; display:grid; place-items:center; border:2px solid var(--green); border-radius:50%; background:var(--panel); color:var(--text); }
@@ -1549,7 +1550,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
         
         <button class="activity-button" id="feedbackActivity" type="button" title="Send feedback" aria-label="Send feedback"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4.8A2.5 2.5 0 0 1 4 13.5z"/><path d="m7.5 7.5 4.5 3.2 4.5-3.2"/></svg></button>
         <button class="activity-button" id="settingsActivity" type="button" title="Settings" aria-label="Settings">⚙</button>
-        <button class="activity-button" id="friendsActivity" type="button" title="Friends" aria-label="Friends">♧</button>
+        <button class="activity-button" id="friendsActivity" type="button" title="Friends" aria-label="Friends"><img src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRn0CP1G0pZ1X7frtJFKlzWluFoO-uSZS6eLlh7qr7G-A&amp;s=10" alt="" draggable="false"></button>
         <button class="activity-button profile-activity" id="profileButton" type="button" title="Your profile" aria-label="Your profile" hidden>◎</button>
       </nav>
 
@@ -1783,7 +1784,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
         <section class="friends-section"><div class="friends-section-title" id="friendSearchTitle">PEOPLE YOU MAY KNOW</div><div class="friends-list" id="friendSearchResults"><div class="friends-empty">Loading suggestions…</div></div></section>
       </div>
       <div class="friends-content" id="friendsYourPanel" hidden>
-        <section class="friends-section"><div class="friends-section-title">YOUR FRIENDS</div><div class="friends-list" id="friendsList"><div class="friends-empty">Your friends will appear here.</div></div></section>
+        <section class="friends-section friends-pinned-section"><div class="friends-section-title">PINNED FRIENDS</div><div class="friends-list" id="friendsPinnedList"><div class="friends-empty">Pin a friend for quick access.</div></div></section><section class="friends-section"><div class="friends-section-title">YOUR FRIENDS</div><div class="friends-list" id="friendsList"><div class="friends-empty">Your friends will appear here.</div></div></section>
       </div>
       <div class="friends-content" id="friendsRequestsPanel" hidden>
         <section class="friends-section"><div class="friends-section-title">INCOMING REQUESTS</div><div class="friends-list" id="incomingFriendRequests"><div class="friends-empty">No incoming requests.</div></div></section>
@@ -4713,7 +4714,7 @@ async function sendAiMessage(event) {
         button.setAttribute("aria-label", button.title);
       }
       function savePinnedFriendIds(){try{localStorage.setItem(PINNED_FRIEND_STORAGE_KEY,JSON.stringify(pinnedFriendIds));}catch(error){console.warn("Could not save pinned friends:",error);}}
-      function renderPinnedFriendShortcut(){const box=document.getElementById("pinnedFriendsContainer");if(!box)return;box.replaceChildren();for(const id of pinnedFriendIds.slice(0,1+Number(shopEntitlements.extra_pin||0))){const profile=acceptedFriendProfilesById.get(id);if(!profile)continue;const button=document.createElement("button");button.type="button";button.className="activity-button pinned-friend-button";const avatar=document.createElement("span");avatar.className="online-friend-avatar";const url=String(profile.avatar_url||"");if(/^https?:\/\//i.test(url)){const img=document.createElement("img");img.src=url;img.alt="";avatar.append(img);}else avatar.textContent=(friendDisplayName(profile)[0]||"F").toUpperCase();button.append(avatar);if(onlinePresenceById.has(profile.id)){const dot=document.createElement("span");dot.className="online-friend-dot";dot.setAttribute("aria-hidden","true");button.append(dot);}button.title="Chat with pinned friend @"+String(profile.username||"friend");button.setAttribute("aria-label",button.title);button.addEventListener("click",()=>void openChat(profile));box.append(button);}}
+      function renderPinnedFriendShortcut(){const box=document.getElementById("pinnedFriendsContainer"),list=document.getElementById("friendsPinnedList");const limit=1+Number(shopEntitlements.extra_pin||0);const profiles=pinnedFriendIds.map(id=>acceptedFriendProfilesById.get(id)).filter(Boolean).slice(0,limit);if(box){box.replaceChildren();for(const profile of profiles){const button=document.createElement("button");button.type="button";button.className="activity-button pinned-friend-button";const avatar=document.createElement("span");avatar.className="online-friend-avatar";const url=String(profile.avatar_url||"");if(/^https?:\/\//i.test(url)){const img=document.createElement("img");img.src=url;img.alt="";avatar.append(img);}else avatar.textContent=(friendDisplayName(profile)[0]||"F").toUpperCase();button.append(avatar);if(onlinePresenceById.has(profile.id)){const dot=document.createElement("span");dot.className="online-friend-dot";dot.setAttribute("aria-hidden","true");button.append(dot);}button.title="Chat with pinned friend @"+String(profile.username||"friend");button.setAttribute("aria-label",button.title);button.addEventListener("click",()=>void openChat(profile));box.append(button);}}if(list){list.replaceChildren();if(!profiles.length){const empty=document.createElement("div");empty.className="friends-empty";empty.textContent=pinnedFriendIds.length?"Pinned friends are loading, or are no longer accepted friends.":"Pin a friend below to keep them here for quick access.";list.append(empty);}else{for(const profile of profiles)list.append(makeFriendPersonCard(profile,relationForFriend(profile.id),"friend"));}}}
       function togglePinnedFriend(profile){if(!profile?.id||relationForFriend(profile.id)?.status!=="accepted"){showToast("Only an accepted friend can be pinned.");return;}const exists=pinnedFriendIds.includes(profile.id),limit=1+Number(shopEntitlements.extra_pin||0);if(!exists&&pinnedFriendIds.length>=limit){showToast("Your pin slots are full. Unlock extra pinned friend slots in the Shop.");return;}pinnedFriendIds=exists?pinnedFriendIds.filter(id=>id!==profile.id):[...pinnedFriendIds,profile.id];savePinnedFriendIds();renderPinnedFriendShortcut();document.querySelectorAll(".friend-person-action.pin").forEach(button=>{const on=pinnedFriendIds.includes(button.closest(".friend-person")?.dataset.userId);button.textContent=on?"Pinned":"Pin";button.setAttribute("aria-pressed",String(on));button.title=on?"Unpin friend":"Pin for quick chat";});showToast(exists?"Friend unpinned.":"Pinned @"+String(profile.username||"friend")+" for quick chat.");}
       function clearPinnedFriend(friendId){pinnedFriendIds=friendId?pinnedFriendIds.filter(id=>id!==friendId):[];savePinnedFriendIds();renderPinnedFriendShortcut();}
       async function writePresenceHeartbeat() {
@@ -4877,7 +4878,9 @@ async function sendAiMessage(event) {
           const outgoing=pending.filter(row=>row.sender_id===cloudUser.id);
           fillFriendList("incomingFriendRequests",incoming.map(row=>byId.get(row.sender_id)).filter(Boolean),"request");
           fillFriendList("outgoingFriendRequests",outgoing.map(row=>byId.get(row.recipient_id)).filter(Boolean),"request");
-          fillFriendList("friendsList",accepted.map(row=>byId.get(row.sender_id===cloudUser.id?row.recipient_id:row.sender_id)).filter(Boolean),"friend");
+          const acceptedProfilesForList=accepted.map(row=>byId.get(row.sender_id===cloudUser.id?row.recipient_id:row.sender_id)).filter(Boolean);
+          fillFriendList("friendsList",acceptedProfilesForList,"friend");
+          renderPinnedFriendShortcut();
           document.getElementById("friendRequestCount").textContent=String(incoming.length);
           document.getElementById("friendCount").textContent=String(accepted.length);
           if(searchTerm){

@@ -4541,15 +4541,15 @@ async function sendAiMessage(event) {
           const fallback=document.createElement("span"); fallback.className="profile-avatar-fallback"; fallback.textContent=(String(username||"O").trim().charAt(0)||"O").toUpperCase(); elements.profileButton.append(fallback);
         }
         const accountUsername=String(profileRecord&&profileRecord.username || (cloudUser&&cloudUser.email||"").split("@")[0] || "").trim().toLowerCase();
-        if(profileRecord?.is_verified||accountUsername==="sagar") {
+        if(profileRecord?.is_verified||profileRecord?.has_shop_badge||shopEntitlementCount("verified_badge")>0||accountUsername==="sagar") {
           const verified=document.createElement("span");
           verified.className="profile-verified-badge";
           verified.textContent="✓";
-          verified.title="Verified Kodelith account";
+          verified.title="Kodelith profile badge · cosmetic, not identity verification";
           verified.setAttribute("aria-label","Verified account");
           elements.profileButton.append(verified);
-          elements.profileButton.title="Your profile · Verified";
-          elements.profileButton.setAttribute("aria-label","Your verified profile");
+          elements.profileButton.title="Your profile · Kodelith badge";
+          elements.profileButton.setAttribute("aria-label","Your profile with Kodelith badge");
         } else {
           elements.profileButton.title="Your profile";
           elements.profileButton.setAttribute("aria-label","Your profile");
@@ -5773,7 +5773,7 @@ async function sendAiMessage(event) {
 
 
       let shopBalance=0,shopEntitlements={},shopTransactions=[],shopClaims=[];
-      const SHOP_ITEMS=[{key:"dark_theme",title:"Midnight theme",description:"Unlock the dark editor theme permanently.",price:0.75,limit:1,icon:"◐"},{key:"launch_slot",title:"Website launch slot",description:"Add one more saved website slot. Start with 2; buy up to 5 extra (7 total).",price:1.50,limit:5,icon:"↗"},{key:"verified_badge",title:"Profile distinction badge",description:"A visible cosmetic badge on your profile. This is not identity verification.",price:4.00,limit:1,icon:"✓"},{key:"extra_pin",title:"Extra pinned friend",description:"Pin one more friend for quick access. Buy up to 5 extra pin slots.",price:1.25,limit:5,icon:"♧"}];
+      const SHOP_ITEMS=[{key:"dark_theme",title:"Midnight theme",description:"Unlock the dark editor theme permanently.",price:0.75,limit:1,icon:"◐"},{key:"launch_slot",title:"Website launch slot",description:"Add one more saved website slot. Start with 2; buy up to 5 extra (7 total).",price:1.50,limit:5,icon:"↗"},{key:"verified_badge",title:"Verified profile badge",description:"A visible cosmetic badge on your profile. This is not identity verification.",price:4.00,limit:1,icon:"✓"},{key:"extra_pin",title:"Extra pinned friend",description:"Pin one more friend for quick access. Buy up to 5 extra pin slots.",price:1.25,limit:5,icon:"♧"}];
       const SHOP_TASKS=[{key:"profile_complete",title:"Complete your creator profile",description:"Set a display name, write a bio of at least 80 characters and feature a project.",reward:0.02},{key:"two_projects",title:"Save two projects",description:"Have at least 2 cloud-saved projects.",reward:0.01},{key:"three_projects",title:"Build three saved projects",description:"Have at least 3 cloud-saved projects.",reward:0.02},{key:"first_deploy",title:"Publish your first website",description:"Publish at least one website using Kodelith Deploy.",reward:0.02},{key:"two_deploys",title:"Publish two websites",description:"Have at least 2 published websites.",reward:0.03},{key:"accepted_friend",title:"Connect with a creator",description:"Have at least one accepted Kodelith friend.",reward:0.01},{key:"three_friends",title:"Build a creator circle",description:"Have at least 3 accepted Kodelith friends.",reward:0.02},{key:"five_projects",title:"Build five saved projects",description:"Have at least 5 cloud-saved projects.",reward:0.03},{key:"three_deploys",title:"Publish three websites",description:"Have at least 3 published websites.",reward:0.04}];
       function shopEntitlementCount(key){return Number(shopEntitlements[key]||0);}
       async function invokeEconomy(body){if(!supabaseClient||!cloudUser)throw new Error("Sign in to use Kodelith Shop.");const {data,error}=await supabaseClient.functions.invoke("kodelith-economy",{body});if(error){let detail="";try{detail=error.context?.json?((await error.context.json())?.error||""):"";}catch{}throw new Error(detail||error.message||"The request could not be completed.");}if(!data?.ok)throw new Error(data?.error||"The request could not be completed.");return data;}

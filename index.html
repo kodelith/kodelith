@@ -553,7 +553,13 @@
   @media(max-width:620px){.admin-user-tools{width:100%}.admin-user-filter{flex:1;min-width:120px}}
   .admin-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;color:var(--muted);font-size:10px}
   @media(max-width:620px){.admin-modal{padding:15px}.admin-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-user-row{align-items:flex-start}.admin-footer{align-items:flex-start;flex-direction:column}.admin-user-tools{flex-wrap:wrap}.admin-user-tools input{width:100%}}
-</style>
+:root{--accent:#7657e8;--accent-strong:#6241d5;--blue:#7657e8;--green:#159b83}.topbar,.activity-bar{background:var(--panel)}.brand-mark{background:linear-gradient(145deg,#a48bff,#6744d8);box-shadow:0 4px 16px #7657e833}.statusbar{background:#6042c7}.top-action.primary,.top-action.primary:hover{background:var(--accent);border-color:var(--accent)}
+.pinned-friends-container{display:flex;flex-direction:column;align-items:center;gap:5px}.pinned-friends-container .pinned-friend-button{width:36px;height:36px;flex:0 0 36px;padding:2px;display:grid;place-items:center;position:relative;border:2px solid var(--accent);border-radius:50%;background:var(--panel);cursor:pointer}
+.shop-modal{width:min(760px,100%);max-height:min(88vh,900px);overflow:auto}.shop-header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.shop-eyebrow{font-size:9px;letter-spacing:.14em;font-weight:800;color:var(--accent)}.shop-header h2{margin:5px 0 4px;font-size:21px}.shop-header p{margin:0 0 14px}.shop-close{width:30px;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--panel-soft);cursor:pointer;font-size:18px}
+.shop-wallet{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border:1px solid #7657e844;border-radius:12px;background:linear-gradient(120deg,#7657e817,#159b8310)}.shop-wallet span{display:block;color:var(--muted);font-size:9px;font-weight:800;letter-spacing:.1em}.shop-wallet strong{display:block;margin:4px 0;font-size:28px;letter-spacing:-.8px;font-variant-numeric:tabular-nums}.shop-wallet small{color:var(--muted);font-size:10px}.shop-wallet-icon{font-size:27px;color:var(--accent)}.shop-notice{margin:10px 0 18px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel-soft);color:var(--muted);font-size:10px;line-height:1.55}.shop-notice strong{color:var(--accent)}
+.shop-section{margin:18px 0}.shop-section-heading{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:9px}.shop-section-heading h3{margin:0;font-size:13px}.shop-section-heading span{color:var(--muted);font-size:10px}.shop-items,.shop-tasks{display:grid;gap:8px}.shop-item,.shop-task{display:flex;align-items:center;gap:12px;padding:11px;border:1px solid var(--line);border-radius:9px;background:var(--panel-raised)}.shop-item-icon{width:36px;height:36px;flex:0 0 36px;display:grid;place-items:center;border-radius:10px;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);font-size:17px;font-weight:800}.shop-item-content{min-width:0;flex:1}.shop-item-content strong{font-size:12px}.shop-item-content p{margin:3px 0;color:var(--muted);font-size:10px;line-height:1.45}.shop-item-content small{color:var(--muted);font-size:9px}.shop-item-actions,.shop-task-actions{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:0 0 auto}.shop-item-actions b,.shop-task-actions b{font-size:11px;font-variant-numeric:tabular-nums}.shop-item-actions button,.shop-task-actions button,.shop-footer button{padding:7px 11px;border:1px solid var(--accent);border-radius:7px;background:var(--accent);color:white;font:inherit;font-size:10px;font-weight:700;cursor:pointer}.shop-item-actions button:disabled,.shop-task-actions button:disabled,.shop-footer button:disabled{opacity:.48;cursor:not-allowed}
+.shop-history{display:grid;gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}.shop-history-row{display:flex;justify-content:space-between;gap:10px;padding:9px 11px;border-bottom:1px solid var(--line);font-size:10px}.shop-history-row:last-child{border-bottom:0}.credit-positive{color:var(--green)}.credit-negative{color:var(--red)}.shop-footer{display:flex;justify-content:flex-end;gap:8px;margin-top:15px}.shop-footer #esewaRedeemButton{border-color:var(--line);background:var(--panel-soft);color:var(--muted)}
+.feedback-modal{width:min(500px,100%)}.feedback-modal label{display:block;margin:12px 0 6px;color:var(--text);font-size:11px;font-weight:650}.feedback-modal select,.feedback-modal textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel-raised);color:var(--text);font:inherit;font-size:12px}.feedback-modal textarea{resize:vertical;line-height:1.5}.feedback-status{min-height:16px;margin:8px 0 0!important;color:var(--accent)!important}@media(max-width:560px){.shop-item,.shop-task{align-items:flex-start;flex-wrap:wrap}.shop-item-actions,.shop-task-actions{margin-left:auto}.shop-modal{max-height:calc(100dvh - 16px)}}</style>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/lib/codemirror.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/theme/eclipse.css">
   <style>
@@ -1534,9 +1540,11 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
         <button class="activity-button active" id="explorerActivity" type="button" title="Hide Explorer" aria-label="Toggle Explorer" aria-pressed="true">▤</button>
         <div class="activity-bottom"></div>
         <button class="activity-button online-friend-button" id="onlineFriendButton" type="button" title="No friends online" aria-label="No friends online" hidden></button>
-        <button class="activity-button pinned-friend-button" id="pinnedFriendButton" type="button" title="Pinned friend" aria-label="Chat with pinned friend" hidden></button>
+        <div class="pinned-friends-container" id="pinnedFriendsContainer" aria-label="Pinned friends"></div>
         <button class="activity-button" id="adminActivity" type="button" title="Operator" aria-label="Operator" hidden>⌘</button>
         <button class="activity-button" id="importActivity" type="button" title="Import project" aria-label="Import project">↥</button>
+        <button class="activity-button" id="shopActivity" type="button" title="Kodelith Shop" aria-label="Kodelith Shop">◇</button>
+        <button class="activity-button" id="feedbackActivity" type="button" title="Send feedback" aria-label="Send feedback">✉</button>
         <button class="activity-button" id="settingsActivity" type="button" title="Settings" aria-label="Settings">⚙</button>
         <button class="activity-button" id="friendsActivity" type="button" title="Friends" aria-label="Friends">♧</button>
         <button class="activity-button profile-activity" id="profileButton" type="button" title="Your profile" aria-label="Your profile" hidden>◎</button>
@@ -1754,7 +1762,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       <p id="confirmDialogDescription">You can sign back in whenever you need to access your cloud workspace.</p>
       <p class="dialog-note">Your cloud projects stay saved to your account. Signing out won't delete your projects or files.</p>
       <div class="confirm-dialog-actions">
-        <button type="button" id="cancelConfirmDialog">Stay signed in</button>
+        <button type="button" id="cancelConfirmDialog">Cancel</button>
         <button type="button" class="danger" id="acceptConfirmDialog">Sign out</button>
       </div>
     </section>
@@ -1869,6 +1877,8 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       <div class="admin-footer"><span>Operator actions are checked by the server on every request.</span><button type="button" id="adminRefresh">Refresh</button></div>
     </section>
   </div>
+  <div class="modal-backdrop" id="shopBackdrop" hidden><section class="modal shop-modal" role="dialog" aria-modal="true" aria-labelledby="shopTitle"><header class="shop-header"><div><span class="shop-eyebrow">KODELITH REWARDS</span><h2 id="shopTitle">Kodelith Shop</h2><p>Earn credits through creator milestones and unlock workspace perks.</p></div><button type="button" class="shop-close" id="shopClose" aria-label="Close shop">×</button></header><div class="shop-wallet"><div><span>YOUR CREDIT BALANCE</span><strong id="shopBalance">0.00</strong><small>Credits · virtual only</small></div><span class="shop-wallet-icon">✦</span></div><div class="shop-notice">Credits are virtual Kodelith points, not Nepalese rupees. They have no cash value and cannot currently be withdrawn. eSewa redemption is <strong>Upcoming</strong>.</div><section class="shop-section"><div class="shop-section-heading"><h3>Workspace upgrades</h3><span>Permanent unlocks</span></div><div class="shop-items" id="shopItems"></div></section><section class="shop-section"><div class="shop-section-heading"><h3>Creator objectives</h3><span>Claim once when complete</span></div><div class="shop-tasks" id="shopTasks"></div></section><section class="shop-section"><div class="shop-section-heading"><h3>Recent activity</h3><span>Last 20 entries</span></div><div class="shop-history" id="shopHistory"><div class="settings-empty">No activity yet.</div></div></section><div class="shop-footer"><button type="button" id="esewaRedeemButton" disabled>eSewa redeem · Upcoming</button><button type="button" id="shopDone">Done</button></div></section></div>
+  <div class="modal-backdrop" id="feedbackBackdrop" hidden><form class="modal feedback-modal" id="feedbackForm" role="dialog" aria-modal="true" aria-labelledby="feedbackTitle"><h2 id="feedbackTitle">Send feedback</h2><p>Report a bug, suggest an improvement or tell us what is working well.</p><label for="feedbackCategory">Feedback type</label><select id="feedbackCategory" required><option value="bug">Bug report</option><option value="idea">Feature idea</option><option value="feedback">General feedback</option><option value="other">Other</option></select><label for="feedbackMessage">Your message</label><textarea id="feedbackMessage" rows="6" minlength="10" maxlength="3000" required placeholder="Tell us what happened or what you would like to see…"></textarea><p class="feedback-status" id="feedbackStatus" role="status" aria-live="polite"></p><div class="modal-actions"><button type="button" id="feedbackCancel">Cancel</button><button class="confirm" type="submit" id="feedbackSend">Send feedback</button></div></form></div>
   <div class="modal-backdrop" id="authBackdrop" hidden>
     <form class="modal" id="authForm">
       <h2 id="authTitle">Sign in to Kodelith</h2>
@@ -2537,6 +2547,7 @@ button.addEventListener("click", () => {
         elements.accountButton.disabled = false;
         elements.profileButton.hidden = false;
         void refreshProfileAvatar();
+        void refreshShopData().catch(error=>console.warn("Kodelith Shop balance could not load:",error));
         elements.storageCopy.textContent = recoveryWorkspace ? "Restored your workspace from this device while checking for newer cloud changes." : "Loading your cloud workspace…";
         if (recoveryWorkspace) {
           state = recoveryWorkspace;
@@ -4302,33 +4313,12 @@ async function sendAiMessage(event) {
       async function changeAdminUserStatus(userId,banned,username){
         if(!await refreshAdminAccess())return;
         let durationHours = 0;
-        if (banned) {
-          const entered = window.prompt("Ban @"+username+" for how many hours? Enter a whole number from 1 to 8760.", "24");
-          if (entered === null) return;
-          durationHours = Number(entered);
-          if (!Number.isInteger(durationHours) || durationHours < 1 || durationHours > 8760) {
-            showToast("Enter a whole number of hours from 1 to 8760.");
-            return;
-          }
-        }
-        if(!window.confirm("Are you sure you want to "+(banned?"temporarily ban":"restore")+" @"+username+"?"))return;
-        try{await invokeAdminControl({action:"set-ban",userId,banned,durationHours});showToast("@"+username+" "+(banned?"banned for "+durationHours+" hours.":"restored."));await loadAdminPanel();}
-        catch(error){console.error("Admin account action failed:",error);showToast(error.message||"Could not update account.");}
+        const applyStatus=async()=>{const ok=await askForConfirmation({title:banned?"Temporarily ban @"+username+"?":"Restore @"+username+"?",description:banned?"This account will be unable to sign in for the selected duration.":"This account will be able to sign in again.",confirmText:banned?"Ban account":"Restore account"});if(!ok)return;try{await invokeAdminControl({action:"set-ban",userId,banned,durationHours});showToast("@"+username+" "+(banned?"banned for "+durationHours+" hours.":"restored."));await loadAdminPanel();}catch(error){showToast(error.message||"Could not update account.");}};if(banned){openNameModal({title:"Temporary ban duration",description:"Choose how many hours @"+username+" should be unable to sign in (1–8760).",button:"Continue",placeholder:"24",inputType:"number",inputMode:"numeric",maxLength:4,action:value=>{durationHours=Number(value);if(!Number.isInteger(durationHours)||durationHours<1||durationHours>8760){showToast("Enter a whole number of hours from 1 to 8760.");return false;}void applyStatus();return true;}});return;}await applyStatus();
       }
       document.getElementById("adminActivity").addEventListener("click",loadAdminPanel);
       document.getElementById("adminClose").addEventListener("click",()=>document.getElementById("adminBackdrop").hidden=true);
       document.getElementById("adminRefresh").addEventListener("click",loadAdminPanel);
-      document.getElementById("adminInviteButton").addEventListener("click",async()=>{
-        if(!await refreshAdminAccess())return;
-        const username=window.prompt("Enter the new username (3–24 letters, numbers or underscores):");
-        if(username===null)return;
-        const clean=username.trim();
-        if(!/^[A-Za-z0-9_]{3,24}$/.test(clean)){showToast("Use 3–24 letters, numbers or underscores.");return;}
-        try{
-          await invokeAdminControl({action:"create-invite",username:clean});
-          showToast("New user @"+clean+" can now activate their account.");await loadAdminPanel();
-        }catch(error){console.error("Admin invite failed:",error);showToast(error.message||"Could not create invite.");}
-      });
+      document.getElementById("adminInviteButton").addEventListener("click",async()=>{if(!await refreshAdminAccess())return;openNameModal({title:"Add a Kodelith user",description:"Create an invitation for a new username. They can activate it with their own password.",button:"Create invitation",placeholder:"e.g. new_creator",maxLength:24,action:value=>{const clean=value.trim();if(!/^[A-Za-z0-9_]{3,24}$/.test(clean)){showToast("Use 3–24 letters, numbers or underscores.");return false;}void(async()=>{try{await invokeAdminControl({action:"create-invite",username:clean});showToast("New user @"+clean+" can now activate their account.");await loadAdminPanel();}catch(error){showToast(error.message||"Could not create invite.");}})();return true;}});});
 
       document.getElementById("adminUserSearch").addEventListener("input",renderAdminUsers);
       document.getElementById("adminUserFilter").addEventListener("change",renderAdminUsers);
@@ -4352,9 +4342,8 @@ async function sendAiMessage(event) {
       let onlinePresenceById = new Map();
       let onlineFriendProfile = null;
       const PINNED_FRIEND_STORAGE_KEY = "kodelith-pinned-friend-v1";
-      let pinnedFriendId = "";
-      try { pinnedFriendId = localStorage.getItem(PINNED_FRIEND_STORAGE_KEY) || ""; }
-      catch (error) { console.warn("Could not read the pinned friend setting:", error); }
+      let pinnedFriendIds=[];
+      try{const raw=localStorage.getItem(PINNED_FRIEND_STORAGE_KEY)||"";const parsed=JSON.parse(raw);pinnedFriendIds=Array.isArray(parsed)?parsed.filter(id=>typeof id==="string"):raw?[raw]:[];}catch(error){try{const legacy=localStorage.getItem(PINNED_FRIEND_STORAGE_KEY)||"";pinnedFriendIds=legacy?[legacy]:[];}catch{}}
       const LOCAL_TRASH_PREFIX = "orbit-trash-local-v1:";
       function localTrashKey() { return LOCAL_TRASH_PREFIX + (cloudUser ? cloudUser.id : "guest"); }
       function readLocalTrash() {
@@ -4507,7 +4496,7 @@ async function sendAiMessage(event) {
         renderAccountManager();showToast("Saved account removed from this device.");
       }
       async function signOutActiveAccount() {
-        const ok=await askForConfirmation({title:"Sign out of this account?",description:"Your cloud projects remain saved. The saved sign-in will be removed from this device.",confirmText:"Sign out"});
+        const ok=await askForConfirmation({title:"Sign out of this account?",description:"Your cloud projects remain saved. The saved sign-in will be removed from this device.",confirmText:"Sign out",cancelText:"Stay signed in"});
         if(!ok)return;
         const userId=cloudUser&&cloudUser.id;
         document.getElementById("accountBackdrop").hidden=true;
@@ -4547,7 +4536,7 @@ async function sendAiMessage(event) {
           const fallback=document.createElement("span"); fallback.className="profile-avatar-fallback"; fallback.textContent=(String(username||"O").trim().charAt(0)||"O").toUpperCase(); elements.profileButton.append(fallback);
         }
         const accountUsername=String(profileRecord&&profileRecord.username || (cloudUser&&cloudUser.email||"").split("@")[0] || "").trim().toLowerCase();
-        if(accountUsername==="sagar") {
+        if(profileRecord?.is_verified||accountUsername==="sagar") {
           const verified=document.createElement("span");
           verified.className="profile-verified-badge";
           verified.textContent="✓";
@@ -4566,7 +4555,7 @@ async function sendAiMessage(event) {
         const fallback=String(cloudUser.email || "").split("@")[0].slice(0,24);
         renderProfileAvatar(profileRecord && profileRecord.avatar_url, profileRecord && (profileRecord.display_name || profileRecord.username) || fallback);
         try {
-          const {data,error}=await supabaseClient.from("profiles").select("username,display_name,avatar_url").eq("id",cloudUser.id).maybeSingle();
+          const {data,error}=await supabaseClient.from("profiles").select("username,display_name,avatar_url,is_verified").eq("id",cloudUser.id).maybeSingle();
           if(error) throw error;
           if(data) { profileRecord={...(profileRecord||{}),...data}; renderProfileAvatar(data.avatar_url,data.display_name||data.username||fallback); }
         } catch(error) { console.warn("Could not load profile avatar:",error); }
@@ -4584,7 +4573,7 @@ async function sendAiMessage(event) {
           img.addEventListener("error",()=>{img.remove();const fallback=document.createElement("span");fallback.textContent=(displayName.trim()[0]||"O").toUpperCase();avatar.append(fallback);},{once:true});avatar.append(img);
         } else {const fallback=document.createElement("span");fallback.textContent=(displayName.trim()[0]||"O").toUpperCase();avatar.append(fallback);}
         const name=document.getElementById("profileViewName");name.replaceChildren(document.createTextNode(displayName));
-        if(username.toLowerCase()==="sagar"){const tick=document.createElement("span");tick.className="profile-view-verified";tick.textContent="✓";tick.title="Verified Kodelith account";tick.setAttribute("aria-label","Verified account");name.append(tick);}
+        if(record.is_verified||username.toLowerCase()==="sagar"){const tick=document.createElement("span");tick.className="profile-view-verified";tick.textContent="✓";tick.title="Kodelith profile badge · cosmetic";tick.setAttribute("aria-label","Kodelith profile badge");name.append(tick);}
         document.getElementById("profileViewBio").textContent=String(record.bio||"");
         const projects=document.getElementById("profileViewProjects");projects.replaceChildren();
         if(!profilePreviewRows.length){
@@ -4609,7 +4598,7 @@ async function sendAiMessage(event) {
         const backdrop=document.getElementById("profileBackdrop");backdrop.hidden=false;
         document.getElementById("profileViewProjects").innerHTML='<div class="friends-empty">Loading website previews…</div>';
         try{
-          const {data,error}=await supabaseClient.from("profiles").select("id,username,display_name,bio,avatar_url,featured_project_ids").eq("id",userId).maybeSingle();
+          const {data,error}=await supabaseClient.from("profiles").select("id,username,display_name,bio,avatar_url,featured_project_ids,is_verified").eq("id",userId).maybeSingle();
           if(error)throw error;if(!data)throw new Error("This Kodelith profile could not be found.");profileRecord=data;
           if(userId===cloudUser.id)await syncProfileWebsitePreviews(Array.isArray(data.featured_project_ids)?data.featured_project_ids:[]);
           const previews=await supabaseClient.from("profile_project_previews").select("id,project_id,project_name,preview_html,updated_at").eq("user_id",userId).order("updated_at",{ascending:false});
@@ -4711,64 +4700,10 @@ async function sendAiMessage(event) {
         button.title = "Chat with @" + String(profile.username || "friend") + " · online";
         button.setAttribute("aria-label", button.title);
       }
-      function renderPinnedFriendShortcut() {
-        const button = document.getElementById("pinnedFriendButton");
-        if (!button) return;
-        const profile = pinnedFriendId ? acceptedFriendProfilesById.get(pinnedFriendId) : null;
-        button.replaceChildren();
-        button.hidden = !profile;
-        if (!profile) return;
-        const avatar = document.createElement("span");
-        avatar.className = "online-friend-avatar";
-        const avatarUrl = String(profile.avatar_url || "");
-        if (/^https?:\/\//i.test(avatarUrl)) {
-          const image = document.createElement("img");
-          image.src = avatarUrl;
-          image.alt = "";
-          avatar.append(image);
-        } else {
-          avatar.textContent = (friendDisplayName(profile)[0] || "F").toUpperCase();
-        }
-        button.append(avatar);
-        if (onlinePresenceById.has(profile.id)) {
-          const dot = document.createElement("span");
-          dot.className = "online-friend-dot";
-          dot.setAttribute("aria-hidden", "true");
-          button.append(dot);
-        }
-        button.title = "Chat with pinned friend @" + String(profile.username || "friend");
-        button.setAttribute("aria-label", button.title);
-      }
-      function togglePinnedFriend(profile) {
-        if (!profile?.id || relationForFriend(profile.id)?.status !== "accepted") {
-          showToast("Only an accepted friend can be pinned.");
-          return;
-        }
-        const nextId = pinnedFriendId === profile.id ? "" : profile.id;
-        try {
-          if (nextId) localStorage.setItem(PINNED_FRIEND_STORAGE_KEY, nextId);
-          else localStorage.removeItem(PINNED_FRIEND_STORAGE_KEY);
-        } catch (error) {
-          console.error("Could not save the pinned friend:", error);
-          showToast("Could not save your pinned friend on this device.");
-          return;
-        }
-        pinnedFriendId = nextId;
-        renderPinnedFriendShortcut();
-        document.querySelectorAll(".friend-person-action.pin").forEach(button => {
-          const pinned = button.closest(".friend-person")?.dataset.userId === pinnedFriendId;
-          button.textContent = pinned ? "Pinned" : "Pin";
-          button.setAttribute("aria-pressed", String(pinned));
-          button.title = pinned ? "Unpin friend" : "Pin for quick chat";
-        });
-        showToast(nextId ? "Pinned @" + String(profile.username || "friend") + " for quick chat." : "Friend unpinned.");
-      }
-      function clearPinnedFriend() {
-        pinnedFriendId = "";
-        try { localStorage.removeItem(PINNED_FRIEND_STORAGE_KEY); }
-        catch (error) { console.warn("Could not clear the pinned friend setting:", error); }
-        renderPinnedFriendShortcut();
-      }
+      function savePinnedFriendIds(){try{localStorage.setItem(PINNED_FRIEND_STORAGE_KEY,JSON.stringify(pinnedFriendIds));}catch(error){console.warn("Could not save pinned friends:",error);}}
+      function renderPinnedFriendShortcut(){const box=document.getElementById("pinnedFriendsContainer");if(!box)return;box.replaceChildren();for(const id of pinnedFriendIds.slice(0,1+Number(shopEntitlements.extra_pin||0))){const profile=acceptedFriendProfilesById.get(id);if(!profile)continue;const button=document.createElement("button");button.type="button";button.className="activity-button pinned-friend-button";const avatar=document.createElement("span");avatar.className="online-friend-avatar";const url=String(profile.avatar_url||"");if(/^https?:\/\//i.test(url)){const img=document.createElement("img");img.src=url;img.alt="";avatar.append(img);}else avatar.textContent=(friendDisplayName(profile)[0]||"F").toUpperCase();button.append(avatar);if(onlinePresenceById.has(profile.id)){const dot=document.createElement("span");dot.className="online-friend-dot";dot.setAttribute("aria-hidden","true");button.append(dot);}button.title="Chat with pinned friend @"+String(profile.username||"friend");button.setAttribute("aria-label",button.title);button.addEventListener("click",()=>void openChat(profile));box.append(button);}}
+      function togglePinnedFriend(profile){if(!profile?.id||relationForFriend(profile.id)?.status!=="accepted"){showToast("Only an accepted friend can be pinned.");return;}const exists=pinnedFriendIds.includes(profile.id),limit=1+Number(shopEntitlements.extra_pin||0);if(!exists&&pinnedFriendIds.length>=limit){showToast("Your pin slots are full. Unlock extra pinned friend slots in the Shop.");return;}pinnedFriendIds=exists?pinnedFriendIds.filter(id=>id!==profile.id):[...pinnedFriendIds,profile.id];savePinnedFriendIds();renderPinnedFriendShortcut();document.querySelectorAll(".friend-person-action.pin").forEach(button=>{const on=pinnedFriendIds.includes(button.closest(".friend-person")?.dataset.userId);button.textContent=on?"Pinned":"Pin";button.setAttribute("aria-pressed",String(on));button.title=on?"Unpin friend":"Pin for quick chat";});showToast(exists?"Friend unpinned.":"Pinned @"+String(profile.username||"friend")+" for quick chat.");}
+      function clearPinnedFriend(friendId){pinnedFriendIds=friendId?pinnedFriendIds.filter(id=>id!==friendId):[];savePinnedFriendIds();renderPinnedFriendShortcut();}
       async function writePresenceHeartbeat() {
         const userId = cloudUser && cloudUser.id;
         if (!userId || !supabaseClient || !navigator.onLine) return;
@@ -4851,8 +4786,8 @@ async function sendAiMessage(event) {
         if (!onlineFriendProfile) return;
         await openChat(onlineFriendProfile, false);
       }
-      async function openPinnedFriendChat() {
-        const profile = pinnedFriendId ? acceptedFriendProfilesById.get(pinnedFriendId) : null;
+      async function openPinnedFriendChat(friendId=pinnedFriendIds[0]) {
+        const profile = friendId ? acceptedFriendProfilesById.get(friendId) : null;
         if (!profile) {
           showToast("Your pinned friend is unavailable. Open Friends to check your list.");
           return;
@@ -4883,7 +4818,7 @@ async function sendAiMessage(event) {
         if(relation?.status==="accepted"){
           const actions=document.createElement("div");actions.className="friend-card-actions";
           const message=document.createElement("button");message.type="button";message.className="friend-person-action message";message.textContent="Message";message.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();void openChat(profile);});
-          const pin=document.createElement("button");pin.type="button";pin.className="friend-person-action pin";pin.textContent=pinnedFriendId===profile.id?"Pinned":"Pin";pin.setAttribute("aria-pressed",String(pinnedFriendId===profile.id));pin.title=pinnedFriendId===profile.id?"Unpin friend":"Pin for quick chat";pin.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();togglePinnedFriend(profile);});
+          const pin=document.createElement("button");pin.type="button";pin.className="friend-person-action pin";pin.textContent=pinnedFriendIds.includes(profile.id)?"Pinned":"Pin";pin.setAttribute("aria-pressed",String(pinnedFriendIds.includes(profile.id)));pin.title=pinnedFriendIds.includes(profile.id)?"Unpin friend":"Pin for quick chat";pin.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();togglePinnedFriend(profile);});
           action.textContent="Remove";action.title="Remove friend";action.addEventListener("click",()=>void removeFriend(relation.id));
           actions.append(message,pin,action);row.append(avatar,info,actions);return row;
         }else if(relation?.status==="pending"&&relation.recipient_id===cloudUser.id){
@@ -4966,7 +4901,7 @@ async function sendAiMessage(event) {
       async function removeFriend(id) {
         const ok=await askForConfirmation({title:"Remove friend?",description:"This person will no longer be able to view your shared website previews.",confirmText:"Remove friend"});
         if(!ok)return;
-        try{const relation=friendRequestRows.find(row=>row.id===id);const friendId=relation?(relation.sender_id===cloudUser.id?relation.recipient_id:relation.sender_id):"";const {error}=await supabaseClient.from("friend_requests").delete().eq("id",id);if(error)throw error;if(friendId&&friendId===pinnedFriendId)clearPinnedFriend();showToast("Friend removed.");await loadFriendsHub(document.getElementById("friendSearchInput").value.trim());}
+        try{const relation=friendRequestRows.find(row=>row.id===id);const friendId=relation?(relation.sender_id===cloudUser.id?relation.recipient_id:relation.sender_id):"";const {error}=await supabaseClient.from("friend_requests").delete().eq("id",id);if(error)throw error;if(friendId&&pinnedFriendIds.includes(friendId))clearPinnedFriend(friendId);showToast("Friend removed.");await loadFriendsHub(document.getElementById("friendSearchInput").value.trim());}
         catch(error){console.error(error);showToast("Could not remove this friend.");}
       }
       function setFriendsTab(tab) {
@@ -5222,25 +5157,12 @@ async function sendAiMessage(event) {
         }
       }
 
-      async function sendPasswordReset() {
-        const email = window.prompt("Enter the email address for your Kodelith account:");
-        if (!email) return;
-        try {
-          const { error } = await supabaseClient.auth.resetPasswordForEmail(email.trim(), {
-            redirectTo: AUTH_REDIRECT_URL
-          });
-          if (error) throw error;
-          setAuthMessage("If an account exists for that email, a password reset link is on its way.");
-        } catch (error) {
-          console.error("Could not request an Kodelith password reset:", error);
-          setAuthMessage(error.message || "Couldn't request a password reset. Try again.", true);
-        }
-      }
+      async function sendPasswordReset(){openNameModal({title:"Reset your password",description:"Enter the email address linked to your Kodelith account.",button:"Send reset link",placeholder:"you@example.com",inputType:"email",inputMode:"email",maxLength:254,autocomplete:"email",action:value=>{const email=value.trim();if(!email)return false;void(async()=>{try{const {error}=await supabaseClient.auth.resetPasswordForEmail(email,{redirectTo:AUTH_REDIRECT_URL});if(error)throw error;setAuthMessage("If an account exists for that email, a password reset link is on its way.");}catch(error){setAuthMessage(error.message||"Could not request a password reset. Try again.",true);}})();return true;}});}
 
       let destructiveConfirmTimer = 0;
       let destructiveConfirmRemaining = 0;
       let destructiveConfirmRequired = false;
-      function askForConfirmation({ title, description, note, confirmText = "Confirm", destructive = false }) {
+      function askForConfirmation({ title, description, note, confirmText = "Confirm", cancelText = "Cancel", destructive = false }) {
         const backdrop = document.getElementById("confirmDialogBackdrop");
         const accept = document.getElementById("acceptConfirmDialog");
         const noteNode = backdrop.querySelector(".dialog-note");
@@ -5248,6 +5170,7 @@ async function sendAiMessage(event) {
         document.getElementById("confirmDialogDescription").textContent = description;
         noteNode.textContent = note || "";
         accept.textContent = confirmText;
+        document.getElementById("cancelConfirmDialog").textContent = cancelText;
         const oldControls = document.getElementById("deleteConfirmControls");
         if (oldControls) oldControls.remove();
         window.clearInterval(destructiveConfirmTimer);
@@ -5327,12 +5250,13 @@ async function sendAiMessage(event) {
         }
       }
 
-      function openNameModal({ title, description, button, placeholder, action }) {
+      function openNameModal({ title, description, button, placeholder, action, inputType = "text", inputMode = "text", maxLength = 60, autocomplete = "off" }) {
         modalAction = action;
         elements.modalTitle.textContent = title;
         elements.modalDescription.textContent = description;
         elements.confirmModal.textContent = button;
         elements.nameInput.value = "";
+        elements.nameInput.type=inputType;elements.nameInput.inputMode=inputMode;elements.nameInput.maxLength=maxLength;elements.nameInput.autocomplete=autocomplete;
         elements.nameInput.placeholder = placeholder;
         elements.modalBackdrop.hidden = false;
         window.setTimeout(() => elements.nameInput.focus(), 0);
@@ -5341,6 +5265,7 @@ async function sendAiMessage(event) {
       function closeNameModal() {
         elements.modalBackdrop.hidden = true;
         modalAction = null;
+        elements.nameInput.type="text";elements.nameInput.inputMode="text";elements.nameInput.maxLength=60;elements.nameInput.autocomplete="off";
       }
 
       function showExplorerRootMenu(anchor) {
@@ -5465,6 +5390,8 @@ async function sendAiMessage(event) {
 
       function createProject(name) {
         const projectName = name.trim();
+        const projectLimit=2+Number(shopEntitlements.launch_slot||0);
+        if(Object.keys(state.projects||{}).length>=projectLimit){showToast("You have used all "+projectLimit+" website slots. Unlock another slot in the Kodelith Shop.");openShop();return false;}
         if (!projectName) return false;
         const id = makeProjectId(projectName);
         state.projects[id] = makeStarterProject(projectName);
@@ -5839,9 +5766,29 @@ async function sendAiMessage(event) {
         }
       }
 
+
+      let shopBalance=0,shopEntitlements={},shopTransactions=[],shopClaims=[];
+      const SHOP_ITEMS=[{key:"dark_theme",title:"Midnight theme",description:"Unlock the dark editor theme permanently.",price:0.15,limit:1,icon:"◐"},{key:"launch_slot",title:"Website launch slot",description:"Add one more saved website slot. Start with 2; buy up to 5 extra (7 total).",price:0.40,limit:5,icon:"↗"},{key:"verified_badge",title:"Profile distinction badge",description:"A blue cosmetic badge on your profile. It is not identity verification.",price:1.50,limit:1,icon:"✓"},{key:"extra_pin",title:"Extra pinned friend",description:"Pin one more friend for quick access. Buy up to 5 extra pin slots.",price:0.30,limit:5,icon:"♧"}];
+      const SHOP_TASKS=[{key:"profile_complete",title:"Complete your creator profile",description:"Set a display name, write a bio of at least 40 characters and feature a project.",reward:0.05},{key:"two_projects",title:"Save two projects",description:"Have at least 2 cloud-saved projects.",reward:0.05},{key:"three_projects",title:"Build three saved projects",description:"Have at least 3 cloud-saved projects.",reward:0.10},{key:"first_deploy",title:"Publish your first website",description:"Publish at least one website using Kodelith Deploy.",reward:0.10},{key:"two_deploys",title:"Publish two websites",description:"Have at least 2 published websites.",reward:0.10},{key:"accepted_friend",title:"Connect with a creator",description:"Have at least one accepted Kodelith friend.",reward:0.05},{key:"three_friends",title:"Build a creator circle",description:"Have at least 3 accepted Kodelith friends.",reward:0.10},{key:"five_projects",title:"Build five saved projects",description:"Have at least 5 cloud-saved projects.",reward:0.15},{key:"three_deploys",title:"Publish three websites",description:"Have at least 3 published websites.",reward:0.20}];
+      function shopEntitlementCount(key){return Number(shopEntitlements[key]||0);}
+      async function invokeEconomy(body){if(!supabaseClient||!cloudUser)throw new Error("Sign in to use Kodelith Shop.");const {data,error}=await supabaseClient.functions.invoke("kodelith-economy",{body});if(error){let detail="";try{detail=error.context?.json?((await error.context.json())?.error||""):"";}catch{}throw new Error(detail||error.message||"The request could not be completed.");}if(!data?.ok)throw new Error(data?.error||"The request could not be completed.");return data;}
+      async function refreshShopData(){if(!cloudUser||!supabaseClient)return;const data=await invokeEconomy({action:"get-shop"});shopBalance=Number(data.balance||0);shopEntitlements=Object.fromEntries((data.entitlements||[]).map(x=>[x.entitlement_key,Number(x.quantity||0)]));shopTransactions=data.transactions||[];shopClaims=data.claims||[];renderShop();renderPinnedFriendShortcut();updateVerifiedProfileBadge();if(shopEntitlementCount("dark_theme")>0){let saved="light";try{saved=localStorage.getItem("orbit-theme")||"light";}catch{}if(saved==="dark")setOrbitTheme("dark");}else if(document.body.classList.contains("dark-theme"))setOrbitTheme("light");}
+      function renderShop(){const bal=document.getElementById("shopBalance");if(bal)bal.textContent=shopBalance.toFixed(2);const items=document.getElementById("shopItems");if(items){items.replaceChildren();for(const item of SHOP_ITEMS){const owned=shopEntitlementCount(item.key),card=document.createElement("article");card.className="shop-item";const icon=document.createElement("span");icon.className="shop-item-icon";icon.textContent=item.icon;const content=document.createElement("div");content.className="shop-item-content";const title=document.createElement("strong");title.textContent=item.title;const desc=document.createElement("p");desc.textContent=item.description;const meta=document.createElement("small");meta.textContent=item.key==="launch_slot"?owned+" / 5 extra slots · "+(2+owned)+" total":item.key==="extra_pin"?owned+" / 5 extra pins · "+(1+owned)+" total":owned?"Owned":"Permanent unlock";content.append(title,desc,meta);const actions=document.createElement("div");actions.className="shop-item-actions";const price=document.createElement("b");price.textContent=item.price.toFixed(2)+" credits";const button=document.createElement("button");button.type="button";button.textContent=owned>=item.limit?"Limit reached":"Buy";button.disabled=owned>=item.limit||shopBalance<item.price;button.addEventListener("click",()=>void purchaseShopItem(item,button));actions.append(price,button);card.append(icon,content,actions);items.append(card);}}
+        const tasks=document.getElementById("shopTasks");if(tasks){tasks.replaceChildren();for(const task of SHOP_TASKS){const claimed=shopClaims.some(x=>x.task_key===task.key),card=document.createElement("article");card.className="shop-task";const content=document.createElement("div");content.className="shop-item-content";const title=document.createElement("strong");title.textContent=task.title;const desc=document.createElement("p");desc.textContent=task.description;content.append(title,desc);const actions=document.createElement("div");actions.className="shop-task-actions";const reward=document.createElement("b");reward.textContent="+"+task.reward.toFixed(2);const button=document.createElement("button");button.type="button";button.textContent=claimed?"Claimed":"Claim";button.disabled=claimed;button.addEventListener("click",()=>void claimShopTask(task,button));actions.append(reward,button);card.append(content,actions);tasks.append(card);}}
+        const history=document.getElementById("shopHistory");if(history){history.replaceChildren();if(!shopTransactions.length){const empty=document.createElement("div");empty.className="settings-empty";empty.textContent="No activity yet.";history.append(empty);}for(const tx of shopTransactions){const row=document.createElement("div");row.className="shop-history-row";const reason=document.createElement("span");reason.textContent=tx.reason||"Kodelith activity";const amount=document.createElement("b");amount.textContent=(Number(tx.amount)>=0?"+":"")+Number(tx.amount).toFixed(2);amount.className=Number(tx.amount)>=0?"credit-positive":"credit-negative";row.append(reason,amount);history.append(row);}}}
+      async function purchaseShopItem(item,button){button.disabled=true;try{await invokeEconomy({action:"purchase",itemKey:item.key});await refreshShopData();showToast(item.title+" unlocked.");if(item.key==="dark_theme")setOrbitTheme("dark");}catch(error){showToast(error.message||"Purchase failed.");button.disabled=false;}}
+      async function claimShopTask(task,button){button.disabled=true;try{await invokeEconomy({action:"claim-task",taskKey:task.key});await refreshShopData();showToast("+"+task.reward.toFixed(2)+" credits added.");}catch(error){showToast(error.message||"Task requirements are not complete yet.");button.disabled=false;}}
+      function openShop(){if(!cloudUser||!supabaseClient){showToast("Sign in to use the Shop.");document.getElementById("authBackdrop").hidden=false;return;}document.getElementById("shopBackdrop").hidden=false;void refreshShopData().catch(error=>{console.error("Shop load failed:",error);showToast(error.message||"Shop could not load.");});}
+      function updateVerifiedProfileBadge(){if(!elements.profileButton)return;const old=elements.profileButton.querySelector(".profile-verified-badge"),show=Boolean(profileRecord?.is_verified||String(profileRecord?.username||"").toLowerCase()==="sagar");if(show&&!old){const badge=document.createElement("span");badge.className="profile-verified-badge";badge.textContent="✓";badge.title="Kodelith profile badge · cosmetic";badge.setAttribute("aria-label","Kodelith profile badge");elements.profileButton.append(badge);}else if(!show&&old)old.remove();}
+      document.getElementById("shopActivity").addEventListener("click",openShop);document.getElementById("shopClose").addEventListener("click",()=>document.getElementById("shopBackdrop").hidden=true);document.getElementById("shopDone").addEventListener("click",()=>document.getElementById("shopBackdrop").hidden=true);document.getElementById("shopBackdrop").addEventListener("click",e=>{if(e.target===e.currentTarget)e.currentTarget.hidden=true;});
+      document.getElementById("feedbackActivity").addEventListener("click",()=>{if(!cloudUser||!supabaseClient){showToast("Sign in to send feedback.");document.getElementById("authBackdrop").hidden=false;return;}document.getElementById("feedbackStatus").textContent="";document.getElementById("feedbackBackdrop").hidden=false;document.getElementById("feedbackMessage").focus();});
+      document.getElementById("feedbackCancel").addEventListener("click",()=>document.getElementById("feedbackBackdrop").hidden=true);document.getElementById("feedbackBackdrop").addEventListener("click",e=>{if(e.target===e.currentTarget)e.currentTarget.hidden=true;});
+      document.getElementById("feedbackForm").addEventListener("submit",async e=>{e.preventDefault();const button=document.getElementById("feedbackSend"),status=document.getElementById("feedbackStatus"),message=document.getElementById("feedbackMessage").value.trim();if(message.length<10){status.textContent="Please enter at least 10 characters.";return;}button.disabled=true;status.textContent="Sending…";try{await invokeEconomy({action:"submit-feedback",category:document.getElementById("feedbackCategory").value,message,pageContext:"Kodelith workspace"});status.textContent="Thanks — your feedback has been sent.";document.getElementById("feedbackMessage").value="";setTimeout(()=>{document.getElementById("feedbackBackdrop").hidden=true;status.textContent="";},1000);}catch(error){status.textContent=error.message||"Feedback could not be sent. Try again.";}finally{button.disabled=false;}});
+
       const themeToggle = document.getElementById("themeToggle");
       function setOrbitTheme(theme) {
         const dark = theme === "dark";
+        if(dark&&shopEntitlementCount("dark_theme")<1){showToast("Unlock the Midnight theme in the Kodelith Shop first.");openShop();return;}
         document.body.classList.toggle("dark-theme", dark);
         themeToggle.textContent = dark ? "☀" : "◐";
         themeToggle.setAttribute("aria-pressed", String(dark));
@@ -5849,10 +5796,10 @@ async function sendAiMessage(event) {
         try { localStorage.setItem("orbit-theme", dark ? "dark" : "light"); } catch {}
         if (codeMirror) codeMirror.refresh();
       }
-      let initialTheme = "dark";
-      try { initialTheme = localStorage.getItem("orbit-theme") === "light" ? "light" : "dark"; } catch {}
+      let initialTheme = "light";
       setOrbitTheme(initialTheme);
       themeToggle.addEventListener("click", () => setOrbitTheme(document.body.classList.contains("dark-theme") ? "light" : "dark"));
+      themeToggle.title="Unlock Midnight theme in the Kodelith Shop";
       document.getElementById("newProjectButton").addEventListener("click", () => {
         openNameModal({
           title: "Create a project",
@@ -5916,7 +5863,7 @@ async function sendAiMessage(event) {
       elements.profileButton.addEventListener("click",()=>void openProfile());
       document.getElementById("friendsActivity").addEventListener("click",openFriends);
       document.getElementById("onlineFriendButton").addEventListener("click",()=>void openQuickFriendChat());
-      document.getElementById("pinnedFriendButton").addEventListener("click",()=>void openPinnedFriendChat());
+
       document.getElementById("friendsFindTab").addEventListener("click",()=>setFriendsTab("find"));
       document.getElementById("friendsYourTab").addEventListener("click",()=>setFriendsTab("your"));
       document.getElementById("friendsRequestsTab").addEventListener("click",()=>{setFriendsTab("requests");void loadFriendsHub(document.getElementById("friendSearchInput").value.trim());});

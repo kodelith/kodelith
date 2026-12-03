@@ -370,7 +370,7 @@
     addEventListener(type, listener) {
       if (type === "input") this.inputListeners.add(listener);
       else if (type === "scroll") this.on("scroll", listener);
-      else this.host.addEventListener(type, listener, type === "keydown");
+      else this.host.addEventListener(type, listener);
     }
     getValueLength() { return this.getValue().length; }
     dispose() {

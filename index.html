@@ -1992,6 +1992,46 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+  <style>
+    .editor-surface.monaco-ready .gutter,
+    .editor-surface.monaco-ready .highlight-layer { display:none !important; }
+    .editor-surface.monaco-ready .kodelith-monaco-host {
+      position:relative; flex:1 1 auto; width:100%; height:100%; min-width:0; min-height:0;
+      overflow:hidden; background:var(--editor-bg); color:var(--text);
+      font-family:"Cascadia Code","SFMono-Regular",Menlo,Consolas,monospace;
+    }
+    .editor-surface.monaco-ready .monaco-editor,
+    .editor-surface.monaco-ready .monaco-editor .overflow-guard { width:100%; height:100%; }
+    .editor-surface.monaco-ready .monaco-editor .scrollbar { z-index:5; }
+    .editor-surface.monaco-ready .kodelith-monaco-host[hidden] { display:none !important; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js"></script>
+  <script src="./monaco-editor-adapter.js"></script>
+  <script>
+    window.__kodelithMonacoReady = new Promise(resolve => {
+      let settled = false;
+      const finish = value => { if (settled) return; settled = true; resolve(value); };
+      window.setTimeout(() => finish(false), 12000);
+      if (!window.require || typeof window.require.config !== "function") { finish(false); return; }
+      const monacoBase = "https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/";
+      window.MonacoEnvironment = {
+        getWorkerUrl: function () {
+          const workerCode = 'self.MonacoEnvironment = { baseUrl: "' + monacoBase + '" }; importScripts("' + monacoBase + 'vs/base/worker/workerMain.js");';
+          return URL.createObjectURL(new Blob([workerCode], { type: "text/javascript" }));
+        }
+      };
+      try {
+        window.require.config({ paths: { vs: monacoBase + "vs" } });
+        window.require(["vs/editor/editor.main"], () => finish(true), error => {
+          console.warn("Monaco failed to load; using the fallback editor.", error);
+          finish(false);
+        });
+      } catch (error) {
+        console.warn("Monaco loader failed; using the fallback editor.", error);
+        finish(false);
+      }
+    });
+  </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/lib/codemirror.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/mode/xml/xml.js"></script>
@@ -2003,7 +2043,9 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/addon/edit/closetag.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/addon/selection/active-line.js"></script>
   <script>
-    (() => {
+    (async () => {
+      await window.__kodelithMonacoReady;
+      (() => {
       "use strict";
 
       const STORAGE_KEY = "orbit-studio-v1";
@@ -2223,10 +2265,22 @@ button.addEventListener("click", () => {
         aiSend: document.getElementById("aiSend")
       };
 
-      // Upgrade the native textarea to a real editor while keeping a safe textarea fallback.
+      // Monaco is the primary editor. CodeMirror remains a network-failure fallback.
       const nativeEditor = elements.editor;
       let codeMirror = null;
-      if (window.CodeMirror) {
+      if (window.monaco && window.KodelithMonacoAdapter) {
+        try {
+          codeMirror = new window.KodelithMonacoAdapter(nativeEditor);
+          elements.editor = codeMirror;
+          elements.editor.closest(".editor-surface").classList.add("monaco-ready");
+          elements.gutter.hidden = true;
+        } catch (error) {
+          console.error("Monaco could not start; trying the fallback editor:", error);
+          codeMirror = null;
+          elements.editor = nativeEditor;
+        }
+      }
+      if (!codeMirror && window.CodeMirror) {
         try {
           codeMirror = window.CodeMirror.fromTextArea(nativeEditor, {
             value: nativeEditor.value,
@@ -2249,7 +2303,7 @@ button.addEventListener("click", () => {
           // A normal click uses CodeMirror's default behavior and returns to one cursor.
           wrapper.addEventListener("mousedown", event => {
             if (!event.altKey || event.button !== 0) return;
-            if (!event.target.closest(".CodeMirror-lines")) return;
+            if (!event.target.closest(".CodeMirror-lines, .view-lines")) return;
             event.preventDefault();
             event.stopPropagation();
             const position = codeMirror.coordsChar({
@@ -6165,7 +6219,14 @@ async function sendAiMessage(event) {
         if (!event.target.closest("#tabContextMenu")) hideTabContextMenu();
       });
       window.addEventListener("resize", hideTabContextMenu);
-      elements.editor.addEventListener("input", saveEditorValue);
+      if (codeMirror && codeMirror.editor && typeof codeMirror.on === "function") {
+        // Monaco's model-change event is the authoritative input signal. This
+        // bypasses textarea-style event shims so every keystroke reaches the
+        // existing project state, local recovery copy, and Supabase autosave.
+        codeMirror.on("change", saveEditorValue);
+      } else {
+        elements.editor.addEventListener("input", saveEditorValue);
+      }
       renderCssColorDecorations(elements.editor.value);
       elements.editor.addEventListener("input", updateHtmlSuggestions);
       elements.editor.addEventListener("keyup", updateHtmlSuggestions);
@@ -6666,6 +6727,8 @@ async function sendAiMessage(event) {
         if (codeMirror) codeMirror.refresh();
         void initializeCloud();
       })();
+    })();
+
     })();
   </script>
   <script>

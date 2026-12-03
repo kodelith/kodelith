@@ -2043,48 +2043,100 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
     .tab:hover,.tab:focus-visible,.tab:focus-within { flex-basis:108px !important; }
   }
   </style>
-  <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js"></script>
-  <script src="./monaco-editor-adapter.js"></script>
   <script>
-    window.__kodelithMonacoReady = new Promise(resolve => {
-      let settled = false;
-      const finish = value => { if (settled) return; settled = true; resolve(value); };
-      // Never hold the entire editor startup for a slow Monaco CDN/module download.
-      // The app can start with CodeMirror or the native textarea as a safe fallback.
-      window.setTimeout(() => finish(false), 3000);
-      if (!window.require || typeof window.require.config !== "function") { finish(false); return; }
-      const monacoBase = "https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/";
-      window.MonacoEnvironment = {
-        getWorkerUrl: function () {
-          const workerCode = 'self.MonacoEnvironment = { baseUrl: "' + monacoBase + '" }; importScripts("' + monacoBase + 'vs/base/worker/workerMain.js");';
-          return URL.createObjectURL(new Blob([workerCode], { type: "text/javascript" }));
-        }
-      };
-      try {
-        window.require.config({ paths: { vs: monacoBase + "vs" } });
-        window.require(["vs/editor/editor.main"], () => finish(true), error => {
-          console.warn("Monaco failed to load; using the fallback editor.", error);
+    // Load editor/cloud libraries without letting a slow third-party CDN block HTML parsing.
+    // Each request has a deadline; the workspace can still start with the native editor offline.
+    (() => {
+      const loadScript = (src, timeout = 2200) => new Promise(resolve => {
+        const script = document.createElement("script");
+        script.src = src;
+        script.async = true;
+        let settled = false;
+        const finish = ok => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          script.onload = script.onerror = null;
+          resolve(ok);
+        };
+        const timer = setTimeout(() => {
+          script.remove();
           finish(false);
+        }, timeout);
+        script.onload = () => finish(true);
+        script.onerror = () => finish(false);
+        document.head.append(script);
+      });
+
+      const monacoBase = "https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/";
+      window.__kodelithMonacoReady = (async () => {
+        if (!await loadScript(monacoBase + "vs/loader.js", 1800)) return false;
+        if (!await loadScript("./monaco-editor-adapter.js", 1200)) return false;
+        if (!window.require || typeof window.require.config !== "function") return false;
+        window.MonacoEnvironment = {
+          getWorkerUrl: function () {
+            const workerCode = 'self.MonacoEnvironment = { baseUrl: "' + monacoBase + '" }; importScripts("' + monacoBase + 'vs/base/worker/workerMain.js");';
+            return URL.createObjectURL(new Blob([workerCode], { type: "text/javascript" }));
+          }
+        };
+        return await new Promise(resolve => {
+          let settled = false;
+          const finish = value => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            resolve(value);
+          };
+          const timer = setTimeout(() => finish(false), 2600);
+          try {
+            window.require.config({ paths: { vs: monacoBase + "vs" } });
+            window.require(["vs/editor/editor.main"], () => finish(true), error => {
+              console.warn("Monaco failed to load; using the fallback editor.", error);
+              finish(false);
+            });
+          } catch (error) {
+            console.warn("Monaco loader failed; using the fallback editor.", error);
+            finish(false);
+          }
         });
-      } catch (error) {
-        console.warn("Monaco loader failed; using the fallback editor.", error);
-        finish(false);
-      }
-    });
+      })();
+
+      const supabaseReady = loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2", 2600);
+      const codeMirrorReady = (async () => {
+        const base = "https://cdn.jsdelivr.net/npm/codemirror@5.65.21/";
+        if (!await loadScript(base + "lib/codemirror.js", 2200)) return false;
+        const extras = [
+          "mode/xml/xml.js",
+          "mode/javascript/javascript.js",
+          "mode/clike/clike.js",
+          "mode/css/css.js",
+          "mode/htmlmixed/htmlmixed.js",
+          "addon/edit/closebrackets.js",
+          "addon/edit/closetag.js",
+          "addon/selection/active-line.js"
+        ];
+        await Promise.all(extras.map(path => loadScript(base + path, 1800)));
+        return !!window.CodeMirror;
+      })();
+
+      window.__kodelithDependenciesReady = Promise.all([
+        window.__kodelithMonacoReady,
+        supabaseReady,
+        codeMirrorReady
+      ]);
+    })();
   </script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/lib/codemirror.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/mode/xml/xml.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/mode/javascript/javascript.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/mode/clike/clike.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/mode/css/css.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/mode/htmlmixed/htmlmixed.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/addon/edit/closebrackets.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/addon/edit/closetag.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/addon/selection/active-line.js"></script>
   <script>
     (async () => {
-      await window.__kodelithMonacoReady;
+      // Give optional CDN dependencies a short head start, but never let them freeze the app.
+      await Promise.race([
+        window.__kodelithDependenciesReady,
+        new Promise(resolve => setTimeout(resolve, 3600))
+      ]);
+      await Promise.race([
+        window.__kodelithMonacoReady,
+        new Promise(resolve => setTimeout(() => resolve(false), 100))
+      ]);
       (() => {
       "use strict";
 

@@ -2012,6 +2012,36 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
     .editor-surface.monaco-ready .monaco-editor .overflow-guard { width:100%; height:100%; }
     .editor-surface.monaco-ready .monaco-editor .scrollbar { z-index:5; }
     .editor-surface.monaco-ready .kodelith-monaco-host[hidden] { display:none !important; }
+  /* Compact file tabs and adapt the editor to smaller school/office displays. */
+  .tabs { min-width:0; flex:1 1 auto; overflow-x:auto; overflow-y:hidden; }
+  .tab {
+    flex:0 0 116px !important;
+    width:116px;
+    min-width:92px !important;
+    max-width:144px !important;
+    height:34px !important;
+    padding:0 7px !important;
+    gap:5px !important;
+    font-size:11px !important;
+  }
+  .tab:hover,.tab:focus-visible,.tab:focus-within { flex-basis:116px !important; }
+  .tab .file-icon,.tab .file-type-icon { width:14px; height:14px; }
+  .tab .file-icon { flex:0 0 14px; }
+  .tab-close { width:17px !important; height:17px !important; flex:0 0 17px; font-size:13px !important; }
+  .tab-name { min-width:0; }
+  @media (min-width:761px) and (max-width:1100px) {
+    .activity-bar { width:40px; flex-basis:40px; }
+    .activity-button { width:40px; }
+    .sidebar { width:170px; flex-basis:170px; min-width:150px; }
+    .main-area { grid-template-columns:minmax(0,1.15fr) 6px minmax(220px,.85fr); }
+    .editor-toolbar { gap:2px; padding-left:5px; padding-right:5px; }
+    .toolbar-button { padding-left:5px; padding-right:5px; font-size:10px; }
+    .editor-theme-control { max-width:130px; }
+  }
+  @media (max-width:760px) {
+    .tab { flex-basis:108px !important; width:108px; min-width:88px !important; }
+    .tab:hover,.tab:focus-visible,.tab:focus-within { flex-basis:108px !important; }
+  }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js"></script>
   <script src="./monaco-editor-adapter.js"></script>
@@ -6043,6 +6073,24 @@ async function sendAiMessage(event) {
         renderCssColorDecorations(elements.editor.value);
       });
       window.addEventListener("resize", () => renderCssColorDecorations(elements.editor.value));
+
+      // Keep Monaco/CodeMirror dimensions in sync when school PCs use different
+      // window sizes, display scaling, or the editor/preview split is resized.
+      const editorSurface = elements.editor.closest(".editor-surface");
+      let editorLayoutFrame = 0;
+      const refreshEditorLayout = () => {
+        if (editorLayoutFrame) cancelAnimationFrame(editorLayoutFrame);
+        editorLayoutFrame = requestAnimationFrame(() => {
+          editorLayoutFrame = 0;
+          if (codeMirror && typeof codeMirror.refresh === "function") codeMirror.refresh();
+        });
+      };
+      if (window.ResizeObserver && editorSurface) {
+        const editorResizeObserver = new ResizeObserver(refreshEditorLayout);
+        editorResizeObserver.observe(editorSurface);
+      }
+      window.addEventListener("resize", refreshEditorLayout);
+      window.addEventListener("orientationchange", refreshEditorLayout);
 
       elements.editor.addEventListener("click", updateCursorPosition);
       elements.editor.addEventListener("keyup", updateCursorPosition);

@@ -1245,7 +1245,6 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
 }
 @media(max-width:430px){
   .topbar .brand-name{font-size:12px}
-  .topbar #themeToggle{width:32px;padding:0}
   .editor-theme-control { max-width:116px; padding:0 5px; gap:3px; }
   .editor-theme-label { display:none; }
   .editor-theme-control select { max-width:104px; font-size:9px; }
@@ -1577,7 +1576,6 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
         <span class="brand-name">Kodelith</span><span class="brand-caption">v1.1.2</span>
       </div>
       <div class="topbar-spacer"></div>
-      <button class="top-action" id="themeToggle" type="button" title="Switch color theme" aria-label="Switch color theme" aria-pressed="false">◐</button>
       <label class="editor-theme-control" title="Choose the code editor color theme">
         <span class="editor-theme-label">Editor</span>
         <select id="editorThemeSelect" aria-label="Editor color theme">
@@ -2807,7 +2805,6 @@ button.addEventListener("click", () => {
         let savedTheme = "light";
         try { savedTheme = localStorage.getItem("orbit-theme") || "light"; } catch {}
         setOrbitTheme(savedTheme);
-        themeToggle.title = "Switch color theme";
         acceptedFriendProfilesById = new Map();
         onlinePresenceById = new Map();
         renderPinnedFriendShortcut();
@@ -6081,21 +6078,16 @@ async function sendAiMessage(event) {
       document.getElementById("feedbackCancel").addEventListener("click",()=>document.getElementById("feedbackBackdrop").hidden=true);document.getElementById("feedbackBackdrop").addEventListener("click",e=>{if(e.target===e.currentTarget)e.currentTarget.hidden=true;});
       document.getElementById("feedbackForm").addEventListener("submit",async e=>{e.preventDefault();const button=document.getElementById("feedbackSend"),status=document.getElementById("feedbackStatus"),message=document.getElementById("feedbackMessage").value.trim();if(message.length<10){status.textContent="Please enter at least 10 characters.";return;}button.disabled=true;status.textContent="Sending…";try{await invokeEconomy({action:"submit-feedback",category:document.getElementById("feedbackCategory").value,message,pageContext:"Kodelith workspace"});status.textContent="Thanks — your feedback has been sent. You can send feedback again in 30 minutes.";document.getElementById("feedbackMessage").value="";startFeedbackCooldown();setTimeout(()=>{document.getElementById("feedbackBackdrop").hidden=true;status.textContent="";},1300);}catch(error){status.textContent=error.message||"Feedback could not be sent. Try again.";}finally{button.disabled=false;}});
 
-      const themeToggle = document.getElementById("themeToggle");
       const editorThemeSelect = document.getElementById("editorThemeSelect");
       function setOrbitTheme(theme) {
         const dark = theme === "dark";
         document.body.classList.toggle("dark-theme", dark);
-        themeToggle.textContent = dark ? "☀" : "◐";
-        themeToggle.setAttribute("aria-pressed", String(dark));
-        themeToggle.title = dark ? "Switch to light app theme" : "Switch to dark app theme";
         try { localStorage.setItem("orbit-theme", dark ? "dark" : "light"); } catch {}
         if (codeMirror) codeMirror.refresh();
       }
       let initialTheme = "light";
       try { initialTheme = localStorage.getItem("orbit-theme") || "light"; } catch {}
       setOrbitTheme(initialTheme);
-      themeToggle.addEventListener("click", () => setOrbitTheme(document.body.classList.contains("dark-theme") ? "light" : "dark"));
       const availableEditorThemes = ["kodelith-dark", "kodelith-light", "kodelith-monokai", "kodelith-dracula", "kodelith-github-dark", "kodelith-solarized-dark", "kodelith-high-contrast"];
       let selectedEditorTheme = null;
       try { selectedEditorTheme = localStorage.getItem("kodelith-editor-theme"); } catch {}

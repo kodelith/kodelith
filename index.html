@@ -1548,7 +1548,6 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       </div>
       <div class="topbar-spacer"></div>
       <button class="top-action" id="themeToggle" type="button" title="Switch color theme" aria-label="Switch color theme" aria-pressed="false">◐</button>
-      <button class="top-action" id="installAppButton" type="button" title="Download the Kodelith macOS app">↓ <span class="top-action-label">Download Kodelith</span></button>
       <button class="top-action" id="updateAppButton" type="button" title="Update Kodelith">↻ <span class="top-action-label">Update</span></button>
       <div class="save-state" title="Saved in this browser">
         <span class="save-dot" id="saveDot"></span><span id="saveLabel">Saved locally</span>
@@ -6618,16 +6617,10 @@ async function sendAiMessage(event) {
   </script>
   <script>
     (() => {
-      const downloadButton = document.getElementById("installAppButton");
       const updateButton = document.getElementById("updateAppButton");
       const updateLabel = updateButton.querySelector(".top-action-label");
-      const releaseDownload = "https://github.com/kodelith/kodelith/releases/latest/download/Kodelith-mac-arm64.dmg";
       let serviceWorkerRegistration = null;
       let desktopUpdateReady = false;
-
-      downloadButton.addEventListener("click", () => {
-        window.open(releaseDownload, "_blank", "noopener,noreferrer");
-      });
 
       const showUpdateStatus = message => {
         updateLabel.textContent = message;

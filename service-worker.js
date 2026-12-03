@@ -1,5 +1,5 @@
-const CACHE_NAME = "kodelith-shell-v3";
-const STATIC_CACHE = "kodelith-assets-v3";
+const CACHE_NAME = "kodelith-shell-v4";
+const STATIC_CACHE = "kodelith-assets-v4";
 
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
@@ -28,6 +28,7 @@ self.addEventListener("fetch", event => {
 
   const url = new URL(request.url);
   const isNavigation = request.mode === "navigate";
+  const isScript = request.destination === "script";
   const isStaticAsset = ["script", "style", "image", "font"].includes(request.destination);
 
   if (isNavigation) {
@@ -51,9 +52,22 @@ self.addEventListener("fetch", event => {
     const cache = await caches.open(STATIC_CACHE);
     const cached = await cache.match(request);
     const network = fetch(request).then(response => {
-      if (response && (response.ok || response.type === "opaque")) cache.put(request, response.clone()).catch(() => {});
+      if (response && (response.ok || response.type === "opaque")) {
+        cache.put(request, response.clone()).catch(() => {});
+      }
       return response;
     }).catch(() => null);
+
+    // Always check the network first for JavaScript. Serving an old app/editor
+    // bundle from cache can leave the page running mismatched code after deploy.
+    if (isScript) {
+      return (await network) || cached || new Response("", {
+        status: 504,
+        statusText: "Offline script unavailable"
+      });
+    }
+
+    // Keep the existing fast cache-first behavior for visual assets and styles.
     if (cached) {
       event.waitUntil(network);
       return cached;

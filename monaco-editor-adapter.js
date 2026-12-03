@@ -1,6 +1,7 @@
 (() => {
   "use strict";
   let nextWidgetId = 0;
+  let completionProvidersRegistered = false;
 
   class KodelithMonacoAdapter {
     constructor(textarea, options = {}) {
@@ -87,6 +88,13 @@
         formatOnPaste: false,
         suggestOnTriggerCharacters: true,
         quickSuggestions: { other: true, comments: false, strings: true },
+        suggestOnTriggerCharacters: true,
+        acceptSuggestionOnEnter: "on",
+        tabCompletion: "on",
+        snippetSuggestions: "top",
+        wordBasedSuggestions: "currentDocument",
+        suggest: { showWords: true, showSnippets: true, localityBonus: true, shareSuggestSelections: true, filterGraceful: true },
+        inlineSuggest: { enabled: true },
         parameterHints: { enabled: true },
         occurrencesHighlight: "singleFile",
         folding: true,
@@ -99,6 +107,97 @@
         stickyScroll: { enabled: false },
         padding: { top: 12, bottom: 24 },
         ariaLabel: textarea.getAttribute("aria-label") || "Kodelith code editor"
+      });
+
+      if (!completionProvidersRegistered) {
+        completionProvidersRegistered = true;
+        const snippet = (label, body, detail) => ({
+          label, kind: monaco.languages.CompletionItemKind.Snippet, insertText: body,
+          insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+          detail, sortText: "0_" + label
+        });
+        monaco.languages.registerCompletionItemProvider("html", {
+          triggerCharacters: ["<", " ", "=", "."],
+          provideCompletionItems(model, position) {
+            const word = model.getWordUntilPosition(position);
+            const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: word.startColumn, endColumn: word.endColumn };
+            return { suggestions: [
+              snippet("div", "<div>\n  $0\n</div>", "HTML element"),
+              snippet("section", "<section>\n  $0\n</section>", "HTML section"),
+              snippet("main", "<main>\n  $0\n</main>", "HTML main landmark"),
+              snippet("header", "<header>\n  $0\n</header>", "HTML header"),
+              snippet("footer", "<footer>\n  $0\n</footer>", "HTML footer"),
+              snippet("button", "<button type=\"button\">$0</button>", "HTML button"),
+              snippet("img", "<img src=\"$1\" alt=\"$2\">", "HTML image"),
+              snippet("a", "<a href=\"$1\">$0</a>", "HTML link"),
+              snippet("ul", "<ul>\n  <li>$0</li>\n</ul>", "HTML list"),
+              snippet("form", "<form action=\"$1\" method=\"$2\">\n  $0\n</form>", "HTML form"),
+              snippet("html5", "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>$1</title>\n  $2\n</head>\n<body>\n  $0\n</body>\n</html>", "HTML document")
+            ].map(item => ({ ...item, range })) };
+          }
+        });
+        monaco.languages.registerCompletionItemProvider("css", {
+          triggerCharacters: [":", "-", " "],
+          provideCompletionItems(model, position) {
+            const word = model.getWordUntilPosition(position);
+            const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: word.startColumn, endColumn: word.endColumn };
+            const items = [
+              ["flex-center", "display: flex;\n  align-items: center;\n  justify-content: center;", "Center with Flexbox"],
+              ["grid-center", "display: grid;\n  place-items: center;", "Center with Grid"],
+              ["transition", "transition: all 0.2s ease;", "CSS transition"],
+              ["shadow", "box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);", "Soft shadow"],
+              ["full-size", "width: 100%;\n  min-height: 100%;", "Full size"]
+            ];
+            return { suggestions: items.map(([label, insertText, detail]) => ({ label, kind: monaco.languages.CompletionItemKind.Snippet, insertText, insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet, detail, range, sortText: "0_" + label })) };
+          }
+        });
+        monaco.languages.registerCompletionItemProvider("javascript", {
+          triggerCharacters: [".", "("],
+          provideCompletionItems(model, position) {
+            const word = model.getWordUntilPosition(position);
+            const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: word.startColumn, endColumn: word.endColumn };
+            const items = [
+              snippet("log", "console.log($0);", "Console output"),
+              snippet("function", "function ${1:name}(${2:params}) {\n  $0\n}", "Function"),
+              snippet("arrow", "const ${1:name} = (${2:params}) => {\n  $0\n};", "Arrow function"),
+              snippet("listener", "document.querySelector('${1:selector}').addEventListener('${2:click}', (event) => {\n  $0\n});", "DOM event listener"),
+              snippet("timeout", "setTimeout(() => {\n  $0\n}, ${1:1000});", "Timeout")
+            ];
+            return { suggestions: items.map(item => ({ ...item, range })) };
+          }
+        });
+      }
+
+      this.editor.onKeyDown(event => {
+        if (event.keyCode !== monaco.KeyCode.Tab || this.editor.getModel().getLanguageId() !== "html") return;
+        const selection = this.editor.getSelection();
+        if (!selection || !selection.isEmpty()) return;
+        const model = this.editor.getModel();
+        const position = this.editor.getPosition();
+        const line = model.getLineContent(position.lineNumber);
+        const before = line.slice(0, position.column - 1);
+        const match = before.match(/(?:^|\\s)([A-Za-z][\\w:-]*)?((?:[.#][\\w-]+)*)(?:\\*(\\d+))?$/);
+        if (!match || (!match[2] && !match[3])) return;
+        const abbreviation = match[0].trim();
+        if (!abbreviation) return;
+        const tag = match[1] || "div";
+        const selectors = match[2] || "";
+        const count = Math.max(1, Math.min(50, Number(match[3] || 1)));
+        const id = (selectors.match(/#([\\w-]+)/) || [])[1];
+        const classes = [...selectors.matchAll(/\\.([\\w-]+)/g)].map(item => item[1]);
+        const attributes = (id ? ` id="${id}"` : "") + (classes.length ? ` class="${classes.join(" ")}"` : "");
+        const indent = (line.match(/^\\s*/) || [""])[0];
+        const block = `<${tag}${attributes}>\\n${indent}  \\n${indent}</${tag}>`;
+        const expanded = Array.from({ length: count }, () => block).join("\\n" + indent);
+        const startColumn = position.column - abbreviation.length;
+        const range = new monaco.Range(position.lineNumber, startColumn, position.lineNumber, position.column);
+        this.editor.executeEdits("kodelith-emmet", [{ range, text: expanded, forceMoveMarkers: true }]);
+        const firstInnerOffset = expanded.indexOf("\\n") + 1 + indent.length + 2;
+        const newPosition = model.getPositionAt(model.getOffsetAt({ lineNumber: position.lineNumber, column: startColumn }) + firstInnerOffset);
+        this.editor.setPosition(newPosition);
+        this.editor.focus();
+        event.preventDefault();
+        event.stopPropagation();
       });
 
       this.editor.onDidChangeModelContent(() => {

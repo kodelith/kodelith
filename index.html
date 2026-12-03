@@ -2573,6 +2573,21 @@ button.addEventListener("click", () => {
       async function loadCloudWorkspace(session) {
         if (!session || !session.user) return;
         const userId = session.user.id;
+        const expiredSchedule = readScheduledSignOut(userId);
+        if (expiredSchedule && expiredSchedule.deadline <= Date.now()) {
+          try {
+            localStorage.removeItem(scheduledSignOutKey(userId));
+            const { error } = await supabaseClient.auth.signOut({ scope: "local" });
+            if (error) throw error;
+            localStorage.setItem(ACCOUNT_SESSIONS_KEY, JSON.stringify(readSavedAccounts().filter(item => item.user_id !== userId)));
+            handleSignedOut();
+            showToast("This device's scheduled sign out was completed.");
+          } catch (error) {
+            console.error("Could not enforce an expired scheduled sign out:", error);
+            showToast("Scheduled sign out could not finish. Please sign out manually.");
+          }
+          return;
+        }
         if (loadedCloudUserId === userId && cloudReady) return;
         if (cloudLoading) return;
         cloudLoading = true;
@@ -5279,6 +5294,7 @@ async function sendAiMessage(event) {
           if (!data || !data.session) throw new Error(data?.error || "Account sign-in failed.");
           const { error: sessionError } = await supabaseClient.auth.setSession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
           if (sessionError) throw sessionError;
+          try { localStorage.removeItem(scheduledSignOutKey(data.session.user.id)); } catch {}
           saveAccountSession(data.session);
           closeAuth();
           await loadCloudWorkspace(data.session);

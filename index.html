@@ -583,6 +583,8 @@
     .admin-reset-pin-notice strong{font-size:15px;letter-spacing:.08em}
     .admin-reset-pin-notice button{justify-self:start;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel-raised);cursor:pointer}
     .admin-reset-pin-notice small{color:var(--muted);font-size:10px}
+    .schedule-signout-controls label{display:grid;gap:6px;color:var(--muted);font-size:11px}
+    .schedule-signout-controls input[type="time"]{min-width:145px;min-height:36px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--panel-raised);color:var(--text);font:inherit}
 </style>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/lib/codemirror.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/theme/eclipse.css">
@@ -1875,6 +1877,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       <section class="settings-section" id="settingsGeneralSection">
         <div class="settings-row profile-settings-row"><div><strong>Edit profile</strong><small>Update your photo, display name, bio and featured projects. You can change your display name whenever you like.</small></div><button class="settings-tab" id="settingsEditProfile" type="button">Edit profile</button></div>
         <div class="settings-row"><div><strong>Deleted work</strong><small>Projects and files stay in the Bin for 7 days before they expire. Restore them any time before expiry.</small></div><button class="settings-tab" id="settingsOpenBin" type="button">Open Bin</button></div>
+        <div class="settings-row"><div><strong>Change password</strong><small>Request a one-time PIN from the Operator, then set a new password. PINs expire after 2 minutes.</small></div><button class="settings-tab" id="settingsChangePassword" type="button">Change password</button></div>
         <div class="settings-row"><div><strong>Accounts</strong><small>Add another Kodelith account and switch between saved accounts from the account menu.</small></div><button class="settings-tab" id="settingsManageAccounts" type="button">Manage accounts</button></div>
       </section>
       <section class="settings-section" id="settingsBinSection" hidden>
@@ -1890,11 +1893,10 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       <p>Switch accounts instantly or add another account. Saved sessions stay on this device.</p>
       <div class="account-list" id="accountList"></div>
       <section class="schedule-signout-card" id="scheduleSignOutCard">
-        <div><strong>Schedule sign out</strong><p>Automatically sign this account out of this device after a set time. Useful on shared computers.</p></div>
+        <div><strong>Schedule sign out</strong><p>Automatically sign this account out of this browser on this device every day at the time you choose. It does not sign the account out on other devices.</p></div>
         <div class="schedule-signout-controls">
-          <label>Hours <input id="signOutHours" type="number" min="0" max="24" value="1"></label>
-          <label>Minutes <input id="signOutMinutes" type="number" min="0" max="59" value="0"></label>
-          <button type="button" class="confirm" id="scheduleSignOutButton">Schedule sign out</button>
+          <label>Sign out every day at <input id="signOutTime" type="time" value="22:00" required></label>
+          <button type="button" class="confirm" id="scheduleSignOutButton">Save daily sign-out time</button>
           <button type="button" id="cancelScheduledSignOut" hidden>Cancel schedule</button>
         </div>
         <p id="scheduledSignOutStatus" role="status" aria-live="polite"></p>
@@ -1911,7 +1913,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       <section class="admin-feedback-section" id="adminPasswordResetSection">
         <div class="admin-feedback-heading"><div><strong>Password reset requests</strong><small id="adminPasswordResetCount">Loading requests…</small></div><button type="button" id="adminPasswordResetRefresh">Refresh</button></div>
         <div id="adminPasswordResetList" class="admin-feedback-list"><div class="settings-empty">Loading requests…</div></div>
-        <div id="adminResetPinNotice" class="admin-reset-pin-notice" hidden><strong id="adminResetPinText"></strong><button type="button" id="adminResetPinCopy">Copy PIN</button><small>Share this one-time PIN directly with the account owner. It expires in 10 minutes.</small></div>
+        <div id="adminResetPinNotice" class="admin-reset-pin-notice" hidden><strong id="adminResetPinText"></strong><button type="button" id="adminResetPinCopy">Copy PIN</button><small>Share this one-time PIN directly with the account owner. It expires in 2 minutes.</small></div>
       </section>
       <section class="admin-feedback-section"><div class="admin-feedback-heading"><div><strong>Feedback inbox</strong><small id="adminFeedbackCount">Loading feedback…</small></div><button type="button" id="adminFeedbackRefresh">Refresh</button></div><div id="adminFeedbackList" class="admin-feedback-list"><div class="settings-empty">Loading feedback…</div></div></section>
       <div class="admin-footer"><span>Operator actions are checked by the server on every request.</span><button type="button" id="adminRefresh">Refresh</button></div>
@@ -2573,19 +2575,9 @@ button.addEventListener("click", () => {
       async function loadCloudWorkspace(session) {
         if (!session || !session.user) return;
         const userId = session.user.id;
-        const expiredSchedule = readScheduledSignOut(userId);
-        if (expiredSchedule && expiredSchedule.deadline <= Date.now()) {
-          try {
-            localStorage.removeItem(scheduledSignOutKey(userId));
-            const { error } = await supabaseClient.auth.signOut({ scope: "local" });
-            if (error) throw error;
-            localStorage.setItem(ACCOUNT_SESSIONS_KEY, JSON.stringify(readSavedAccounts().filter(item => item.user_id !== userId)));
-            handleSignedOut();
-            showToast("This device's scheduled sign out was completed.");
-          } catch (error) {
-            console.error("Could not enforce an expired scheduled sign out:", error);
-            showToast("Scheduled sign out could not finish. Please sign out manually.");
-          }
+        const dailySchedule = readScheduledSignOut(userId);
+        if (dailySchedule && scheduledSignOutDeadline(dailySchedule).getTime() <= Date.now()) {
+          await performScheduledSignOut(userId, true);
           return;
         }
         if (loadedCloudUserId === userId && cloudReady) return;
@@ -4586,60 +4578,76 @@ async function sendAiMessage(event) {
         localStorage.setItem(ACCOUNT_SESSIONS_KEY,JSON.stringify(readSavedAccounts().filter(item=>item.user_id!==userId)));
         renderAccountManager();showToast("Saved account removed from this device.");
       }
-      const SIGNOUT_SCHEDULE_PREFIX = "kodelith-signout-at-v1:";
+      const SIGNOUT_SCHEDULE_PREFIX = "kodelith-signout-daily-v2:";
       let scheduledSignOutTimer = 0;
       function scheduledSignOutKey(userId){return SIGNOUT_SCHEDULE_PREFIX+String(userId||"");}
-      function readScheduledSignOut(userId){try{const value=JSON.parse(localStorage.getItem(scheduledSignOutKey(userId))||"null");return value&&value.userId===userId&&Number.isFinite(value.deadline)?value:null;}catch{return null;}}
+      function localDayKey(date=new Date()){return date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");}
+      function readScheduledSignOut(userId){
+        try{const value=JSON.parse(localStorage.getItem(scheduledSignOutKey(userId))||"null");return value&&value.userId===userId&&/^([01]\d|2[0-3]):[0-5]\d$/.test(value.time)?value:null;}catch{return null;}
+      }
+      function scheduledSignOutDeadline(value,now=new Date()){
+        const [hour,minute]=value.time.split(":").map(Number),today=localDayKey(now),target=new Date(now);
+        target.setHours(hour,minute,0,0);
+        if(target.getTime()<=now.getTime()){
+          if(value.lastRunDate!==today)return target;
+          target.setDate(target.getDate()+1);
+        }
+        return target;
+      }
       function renderScheduledSignOutStatus(){
-        const status=document.getElementById("scheduledSignOutStatus"),cancel=document.getElementById("cancelScheduledSignOut"),card=document.getElementById("scheduleSignOutCard");
-        if(!status||!cancel||!card)return;
+        const status=document.getElementById("scheduledSignOutStatus"),cancel=document.getElementById("cancelScheduledSignOut"),card=document.getElementById("scheduleSignOutCard"),timeInput=document.getElementById("signOutTime");
+        if(!status||!cancel||!card||!timeInput)return;
         card.hidden=!Boolean(cloudUser?.id);
         const saved=cloudUser?.id?readScheduledSignOut(cloudUser.id):null;
         cancel.hidden=!saved;
-        if(saved){const mins=Math.ceil(Math.max(0,saved.deadline-Date.now())/60000);status.textContent="Scheduled to sign out in "+Math.floor(mins/60)+"h "+(mins%60)+"m.";}
-        else status.textContent="No automatic sign-out is scheduled for this device.";
+        if(saved){timeInput.value=saved.time;const [h,m]=saved.time.split(":").map(Number),label=new Date(2000,0,1,h,m).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});status.textContent="Daily sign out is set for "+label+" on this device only.";}
+        else status.textContent="No daily automatic sign out is scheduled on this device.";
       }
-      async function performScheduledSignOut(userId){
+      async function performScheduledSignOut(userId,forceActive=false){
         if(!userId||!supabaseClient)return;
-        const isActive=cloudUser?.id===userId;
+        const isActive=forceActive||cloudUser?.id===userId;
         try{
-          localStorage.removeItem(scheduledSignOutKey(userId));
+          const saved=readScheduledSignOut(userId);
+          if(saved){saved.lastRunDate=localDayKey();localStorage.setItem(scheduledSignOutKey(userId),JSON.stringify(saved));}
           if(isActive){const {error}=await supabaseClient.auth.signOut({scope:"local"});if(error)throw error;}
           localStorage.setItem(ACCOUNT_SESSIONS_KEY,JSON.stringify(readSavedAccounts().filter(item=>item.user_id!==userId)));
           if(isActive)handleSignedOut();
-          showToast("Scheduled sign out completed for this device.");
+          showToast("Scheduled sign out completed on this device.");
           startScheduledSignOut();
         }catch(error){console.error("Scheduled sign out failed:",error);showToast("Automatic sign out could not finish. Please sign out manually.");}
       }
       function startScheduledSignOut(){
         if(scheduledSignOutTimer)clearTimeout(scheduledSignOutTimer);scheduledSignOutTimer=0;
-        let next=null;
+        let next=null,nextDeadline=null;
         try{
           for(let i=0;i<localStorage.length;i++){
             const key=localStorage.key(i);
             if(!key||!key.startsWith(SIGNOUT_SCHEDULE_PREFIX))continue;
             const value=JSON.parse(localStorage.getItem(key)||"null");
-            if(value&&typeof value.userId==="string"&&Number.isFinite(value.deadline)&&(!next||value.deadline<next.deadline))next=value;
+            if(!value||typeof value.userId!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(value.time))continue;
+            const deadline=scheduledSignOutDeadline(value);
+            if(!nextDeadline||deadline<nextDeadline){next=value;nextDeadline=deadline;}
           }
         }catch(error){console.warn("Could not read scheduled sign-out settings:",error);}
-        if(!next)return;
-        const remaining=next.deadline-Date.now();
+        if(!next||!nextDeadline)return;
+        const remaining=nextDeadline.getTime()-Date.now();
         if(remaining<=0){void performScheduledSignOut(next.userId);return;}
-        scheduledSignOutTimer=setTimeout(()=>void performScheduledSignOut(next.userId),remaining);
+        scheduledSignOutTimer=setTimeout(()=>void performScheduledSignOut(next.userId),Math.min(remaining,2147483647));
         renderScheduledSignOutStatus();
       }
       function scheduleDeviceSignOut(){
         if(!cloudUser?.id){showToast("Sign in first to schedule sign out.");return;}
-        const hours=Number(document.getElementById("signOutHours").value),minutes=Number(document.getElementById("signOutMinutes").value);
-        if(!Number.isInteger(hours)||!Number.isInteger(minutes)||hours<0||hours>24||minutes<0||minutes>59||(hours===0&&minutes===0)||(hours===24&&minutes>0)){showToast("Choose a duration from 1 minute up to 24 hours.");return;}
-        const deadline=Date.now()+(hours*60+minutes)*60000;
-        try{localStorage.setItem(scheduledSignOutKey(cloudUser.id),JSON.stringify({userId:cloudUser.id,deadline}));}catch{showToast("This browser could not save the sign-out schedule.");return;}
-        startScheduledSignOut();renderScheduledSignOutStatus();showToast("Automatic sign out scheduled for this device.");
+        const time=document.getElementById("signOutTime").value;
+        if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)){showToast("Choose a valid daily sign-out time.");return;}
+        const [hour,minute]=time.split(":").map(Number),target=new Date();target.setHours(hour,minute,0,0);
+        const value={userId:cloudUser.id,time,lastRunDate:target.getTime()<=Date.now()?localDayKey():null};
+        try{localStorage.setItem(scheduledSignOutKey(cloudUser.id),JSON.stringify(value));}catch{showToast("This browser could not save the sign-out schedule.");return;}
+        startScheduledSignOut();renderScheduledSignOutStatus();showToast("Daily sign out saved for this device.");
       }
       function cancelDeviceSignOut(){
         if(!cloudUser?.id)return;try{localStorage.removeItem(scheduledSignOutKey(cloudUser.id));}catch{}
         if(scheduledSignOutTimer)clearTimeout(scheduledSignOutTimer);scheduledSignOutTimer=0;
-        renderScheduledSignOutStatus();showToast("Scheduled sign out cancelled.");
+        renderScheduledSignOutStatus();startScheduledSignOut();showToast("Daily sign out cancelled.");
       }
       document.getElementById("scheduleSignOutButton").addEventListener("click",scheduleDeviceSignOut);
       document.getElementById("cancelScheduledSignOut").addEventListener("click",cancelDeviceSignOut);
@@ -4647,7 +4655,6 @@ async function sendAiMessage(event) {
         const ok=await askForConfirmation({title:"Sign out of this account?",description:"Your cloud projects remain saved. The saved sign-in will be removed from this device.",confirmText:"Sign out",cancelText:"Stay signed in"});
         if(!ok)return;
         const userId=cloudUser&&cloudUser.id;
-        if(userId){try{localStorage.removeItem(scheduledSignOutKey(userId));}catch{}}
         if(scheduledSignOutTimer)clearTimeout(scheduledSignOutTimer);scheduledSignOutTimer=0;
         document.getElementById("accountBackdrop").hidden=true;
         const {error}=await supabaseClient.auth.signOut({scope:"local"});if(error){showToast("Could not sign out.");return;}
@@ -5271,10 +5278,10 @@ async function sendAiMessage(event) {
           if (authMode === "recovery-request") {
             const { data, error } = await supabaseClient.functions.invoke("password-recovery", { body: { action: "request", username } });
             if (error) throw error;
-            const message = data?.message || "If the account exists, the Operator can review your reset request.";
+            const message = data?.message || "Reset request submitted. Ask the Operator for your one-time PIN.";
             setAuthMode("recovery-reset");
             elements.authEmail.value = username;
-            setAuthMessage(message);
+            setAuthMessage(message+" The PIN is valid for 2 minutes after it is issued.");
             elements.authPin.focus();
             return;
           }
@@ -5332,7 +5339,7 @@ async function sendAiMessage(event) {
         }
       }
 
-      function sendPasswordReset(){setAuthMode("recovery-request");elements.authBackdrop.hidden=false;elements.authEmail.focus();}
+      function sendPasswordReset(){openAuth("recovery-request");}
 
       let destructiveConfirmTimer = 0;
       let destructiveConfirmRemaining = 0;
@@ -6049,6 +6056,11 @@ async function sendAiMessage(event) {
       document.getElementById("settingsOpenBin").addEventListener("click",()=>setSettingsTab("bin"));
       document.getElementById("settingsRefreshBin").addEventListener("click",()=>void renderBin());
       document.getElementById("settingsManageAccounts").addEventListener("click",()=>{document.getElementById("settingsBackdrop").hidden=true;void openAccountManager();});
+      document.getElementById("settingsChangePassword").addEventListener("click",()=>{
+        document.getElementById("settingsBackdrop").hidden=true;
+        openAuth("recovery-request");
+        if(profileRecord?.username)elements.authEmail.value=profileRecord.username;
+      });
       document.getElementById("settingsEditProfile").addEventListener("click",()=>{document.getElementById("settingsBackdrop").hidden=true;void openEditProfile();});
       document.getElementById("accountAddButton").addEventListener("click",()=>void addAnotherAccount());
       document.getElementById("accountCloseButton").addEventListener("click",()=>{document.getElementById("accountBackdrop").hidden=true;});

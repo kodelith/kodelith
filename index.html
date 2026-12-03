@@ -6063,46 +6063,36 @@ async function sendAiMessage(event) {
       elements.editor.addEventListener("click", updateCursorPosition);
       elements.editor.addEventListener("keyup", updateCursorPosition);
       elements.editor.addEventListener("keydown", event => {
-        if (event.key === "Tab") {
-            event.preventDefault();
-            if (acceptHtmlSuggestion()) {
-              elements.editor.focus();
-            }
-            return;
-          }
-          if (event.key === "Escape") { hideHtmlSuggestions(); return; }
-        }
-        if (event.key === "Tab") {
-          if (fileKind(currentProject().activeFile) === "html" && elements.editor.selectionStart === elements.editor.selectionEnd && elements.editor.value.slice(0, elements.editor.selectionStart).trimEnd().endsWith("!")) {
-            event.preventDefault();
-            const cursor = elements.editor.selectionStart;
-            const before = elements.editor.value.slice(0, cursor).replace(/!\s*$/, "");
-            const after = elements.editor.value.slice(cursor);
-            const boilerplate = [
-              "<!doctype html>",
-              '<html lang="en">',
-              "<head>",
-              '  <meta charset="utf-8">',
-              '  <meta name="viewport" content="width=device-width, initial-scale=1">',
-              "  <title>Document</title>",
-              "</head>",
-              "<body>",
-              "",
-              "</body>",
-              "</html>"
-            ].join("\n");
-            elements.editor.value = before + boilerplate + after;
-            const nextCursor = before.length + boilerplate.indexOf("<body>") + "<body>".length + 1;
-            elements.editor.setSelectionRange(nextCursor, nextCursor);
-            saveEditorValue();
-            return;
-          }
+        if (event.key !== "Tab") return;
+        if (fileKind(currentProject().activeFile) === "html" && elements.editor.selectionStart === elements.editor.selectionEnd && elements.editor.value.slice(0, elements.editor.selectionStart).trimEnd().endsWith("!")) {
           event.preventDefault();
-          const start = elements.editor.selectionStart;
-          const end = elements.editor.selectionEnd;
-          elements.editor.setRangeText("  ", start, end, "end");
+          const cursor = elements.editor.selectionStart;
+          const before = elements.editor.value.slice(0, cursor).replace(/!\s*$/, "");
+          const after = elements.editor.value.slice(cursor);
+          const boilerplate = [
+            "<!doctype html>",
+            '<html lang="en">',
+            "<head>",
+            '  <meta charset="utf-8">',
+            '  <meta name="viewport" content="width=device-width, initial-scale=1">',
+            "  <title>Document</title>",
+            "</head>",
+            "<body>",
+            "",
+            "</body>",
+            "</html>"
+          ].join("\n");
+          elements.editor.value = before + boilerplate + after;
+          const nextCursor = before.length + boilerplate.indexOf("<body>") + "<body>".length + 1;
+          elements.editor.setSelectionRange(nextCursor, nextCursor);
           saveEditorValue();
+          return;
         }
+        event.preventDefault();
+        const start = elements.editor.selectionStart;
+        const end = elements.editor.selectionEnd;
+        elements.editor.setRangeText("  ", start, end, "end");
+        saveEditorValue();
       });
             document.getElementById("formatButton").addEventListener("click",formatCurrentCode);
       document.getElementById("undoButton").addEventListener("click",undoOrbit);

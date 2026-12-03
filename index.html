@@ -83,6 +83,12 @@
     }
     .top-action.primary { border-color: var(--accent); background: var(--accent); color: white; }
     .top-action.primary:hover { background: #006bb3; }
+    .editor-theme-control { height:34px; display:inline-flex; align-items:center; gap:6px; padding:0 8px; border:1px solid var(--line); border-radius:8px; background:var(--panel-raised); color:var(--muted); }
+    .editor-theme-label { font-size:10px; white-space:nowrap; }
+    .editor-theme-control select { max-width:148px; border:0; outline:0; background:transparent; color:var(--text); font:600 10px inherit; cursor:pointer; }
+    .editor-theme-control select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
+    .editor-theme-control option { background:var(--panel-raised); color:var(--text); }
+
     .account-note { color: var(--muted); font-size: 10px; white-space: nowrap; }
 
     .workspace { flex: 1; min-height: 0; display: flex; }
@@ -1240,6 +1246,10 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
 @media(max-width:430px){
   .topbar .brand-name{font-size:12px}
   .topbar #themeToggle{width:32px;padding:0}
+  .editor-theme-control { max-width:116px; padding:0 5px; gap:3px; }
+  .editor-theme-label { display:none; }
+  .editor-theme-control select { max-width:104px; font-size:9px; }
+
   .topbar #accountButton{max-width:64px;font-size:11px}
   .preview-toolbar .preview-heading{font-size:9px}
   .preview-toolbar .preview-url{max-width:120px;font-size:9px}
@@ -1568,6 +1578,18 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       </div>
       <div class="topbar-spacer"></div>
       <button class="top-action" id="themeToggle" type="button" title="Switch color theme" aria-label="Switch color theme" aria-pressed="false">◐</button>
+      <label class="editor-theme-control" title="Choose the code editor color theme">
+        <span class="editor-theme-label">Editor</span>
+        <select id="editorThemeSelect" aria-label="Editor color theme">
+          <option value="kodelith-dark">Dark+ (VS Code)</option>
+          <option value="kodelith-light">Light+ (VS Code)</option>
+          <option value="kodelith-monokai">Monokai</option>
+          <option value="kodelith-dracula">Dracula</option>
+          <option value="kodelith-github-dark">GitHub Dark</option>
+          <option value="kodelith-solarized-dark">Solarized Dark</option>
+          <option value="kodelith-high-contrast">High Contrast</option>
+        </select>
+      </label>
       <button class="top-action" id="updateAppButton" type="button" title="Update Kodelith">↻ <span class="top-action-label">Update</span></button>
       <div class="save-state" title="Saved in this browser">
         <span class="save-dot" id="saveDot"></span><span id="saveLabel">Saved locally</span>
@@ -6060,12 +6082,13 @@ async function sendAiMessage(event) {
       document.getElementById("feedbackForm").addEventListener("submit",async e=>{e.preventDefault();const button=document.getElementById("feedbackSend"),status=document.getElementById("feedbackStatus"),message=document.getElementById("feedbackMessage").value.trim();if(message.length<10){status.textContent="Please enter at least 10 characters.";return;}button.disabled=true;status.textContent="Sending…";try{await invokeEconomy({action:"submit-feedback",category:document.getElementById("feedbackCategory").value,message,pageContext:"Kodelith workspace"});status.textContent="Thanks — your feedback has been sent. You can send feedback again in 30 minutes.";document.getElementById("feedbackMessage").value="";startFeedbackCooldown();setTimeout(()=>{document.getElementById("feedbackBackdrop").hidden=true;status.textContent="";},1300);}catch(error){status.textContent=error.message||"Feedback could not be sent. Try again.";}finally{button.disabled=false;}});
 
       const themeToggle = document.getElementById("themeToggle");
+      const editorThemeSelect = document.getElementById("editorThemeSelect");
       function setOrbitTheme(theme) {
         const dark = theme === "dark";
         document.body.classList.toggle("dark-theme", dark);
         themeToggle.textContent = dark ? "☀" : "◐";
         themeToggle.setAttribute("aria-pressed", String(dark));
-        themeToggle.title = dark ? "Switch to light theme" : "Switch to dark theme";
+        themeToggle.title = dark ? "Switch to light app theme" : "Switch to dark app theme";
         try { localStorage.setItem("orbit-theme", dark ? "dark" : "light"); } catch {}
         if (codeMirror) codeMirror.refresh();
       }
@@ -6073,6 +6096,24 @@ async function sendAiMessage(event) {
       try { initialTheme = localStorage.getItem("orbit-theme") || "light"; } catch {}
       setOrbitTheme(initialTheme);
       themeToggle.addEventListener("click", () => setOrbitTheme(document.body.classList.contains("dark-theme") ? "light" : "dark"));
+      const availableEditorThemes = ["kodelith-dark", "kodelith-light", "kodelith-monokai", "kodelith-dracula", "kodelith-github-dark", "kodelith-solarized-dark", "kodelith-high-contrast"];
+      let selectedEditorTheme = null;
+      try { selectedEditorTheme = localStorage.getItem("kodelith-editor-theme"); } catch {}
+      if (!availableEditorThemes.includes(selectedEditorTheme)) selectedEditorTheme = document.body.classList.contains("dark-theme") ? "kodelith-dark" : "kodelith-light";
+      if (editorThemeSelect) {
+        editorThemeSelect.value = selectedEditorTheme;
+        if (codeMirror && typeof codeMirror.setTheme === "function") codeMirror.setTheme(selectedEditorTheme);
+        else editorThemeSelect.disabled = true;
+        editorThemeSelect.addEventListener("change", () => {
+          const nextTheme = editorThemeSelect.value;
+          if (codeMirror && typeof codeMirror.setTheme === "function" && codeMirror.setTheme(nextTheme)) {
+            selectedEditorTheme = nextTheme;
+          } else {
+            editorThemeSelect.value = selectedEditorTheme;
+            showToast("Editor color themes require the Monaco editor to load.");
+          }
+        });
+      }
       document.getElementById("newProjectButton").addEventListener("click", () => {
         openNameModal({
           title: "Create a project",

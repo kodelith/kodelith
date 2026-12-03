@@ -2605,8 +2605,15 @@ button.addEventListener("click", () => {
             if (cloudUser?.id === userId) {
               elements.saveLabel.textContent = "Cloud save failed";
               elements.saveDot.style.background = "var(--red)";
-              elements.saveDot.title = error.message || "Cloud save failed.";
-              showToast("Couldn't save to your account. Check your connection and try again.");
+              const saveError = [error?.message, error?.details, error?.hint, error?.code ? "Code: " + error.code : ""].filter(Boolean).join(" · ") || "Cloud save failed. Open the browser console for details.";
+              const saveStatus = elements.saveLabel.closest(".save-state");
+              if (saveStatus) {
+                saveStatus.title = "Cloud save error: " + saveError;
+                saveStatus.setAttribute("aria-label", "Cloud save failed. " + saveError);
+              }
+              elements.saveDot.title = saveError;
+              elements.saveLabel.title = saveError;
+              showToast("Cloud save failed: " + saveError);
             }
           } finally {
             cloudSaveRunning = false;

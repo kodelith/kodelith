@@ -2009,7 +2009,10 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
   <script src="./monaco-editor-adapter.js"></script>
   <script>
     window.__kodelithMonacoReady = new Promise(resolve => {
-      if (!window.require || typeof window.require.config !== "function") { resolve(false); return; }
+      let settled = false;
+      const finish = value => { if (settled) return; settled = true; resolve(value); };
+      window.setTimeout(() => finish(false), 12000);
+      if (!window.require || typeof window.require.config !== "function") { finish(false); return; }
       const monacoBase = "https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/";
       window.MonacoEnvironment = {
         getWorkerUrl: function () {
@@ -2019,13 +2022,13 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       };
       try {
         window.require.config({ paths: { vs: monacoBase + "vs" } });
-        window.require(["vs/editor/editor.main"], () => resolve(true), error => {
+        window.require(["vs/editor/editor.main"], () => finish(true), error => {
           console.warn("Monaco failed to load; using the fallback editor.", error);
-          resolve(false);
+          finish(false);
         });
       } catch (error) {
         console.warn("Monaco loader failed; using the fallback editor.", error);
-        resolve(false);
+        finish(false);
       }
     });
   </script>
@@ -2300,7 +2303,7 @@ button.addEventListener("click", () => {
           // A normal click uses CodeMirror's default behavior and returns to one cursor.
           wrapper.addEventListener("mousedown", event => {
             if (!event.altKey || event.button !== 0) return;
-            if (!event.target.closest(".CodeMirror-lines")) return;
+            if (!event.target.closest(".CodeMirror-lines, .view-lines")) return;
             event.preventDefault();
             event.stopPropagation();
             const position = codeMirror.coordsChar({

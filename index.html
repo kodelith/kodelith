@@ -1992,6 +1992,43 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+  <style>
+    .editor-surface.monaco-ready .gutter,
+    .editor-surface.monaco-ready .highlight-layer { display:none !important; }
+    .editor-surface.monaco-ready .kodelith-monaco-host {
+      position:relative; flex:1 1 auto; width:100%; height:100%; min-width:0; min-height:0;
+      overflow:hidden; background:var(--editor-bg); color:var(--text);
+      font-family:"Cascadia Code","SFMono-Regular",Menlo,Consolas,monospace;
+    }
+    .editor-surface.monaco-ready .monaco-editor,
+    .editor-surface.monaco-ready .monaco-editor .overflow-guard { width:100%; height:100%; }
+    .editor-surface.monaco-ready .monaco-editor .scrollbar { z-index:5; }
+    .editor-surface.monaco-ready .kodelith-monaco-host[hidden] { display:none !important; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js"></script>
+  <script src="./monaco-editor-adapter.js"></script>
+  <script>
+    window.__kodelithMonacoReady = new Promise(resolve => {
+      if (!window.require || typeof window.require.config !== "function") { resolve(false); return; }
+      const monacoBase = "https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/";
+      window.MonacoEnvironment = {
+        getWorkerUrl: function () {
+          const workerCode = 'self.MonacoEnvironment = { baseUrl: "' + monacoBase + '" }; importScripts("' + monacoBase + 'vs/base/worker/workerMain.js");';
+          return URL.createObjectURL(new Blob([workerCode], { type: "text/javascript" }));
+        }
+      };
+      try {
+        window.require.config({ paths: { vs: monacoBase + "vs" } });
+        window.require(["vs/editor/editor.main"], () => resolve(true), error => {
+          console.warn("Monaco failed to load; using the fallback editor.", error);
+          resolve(false);
+        });
+      } catch (error) {
+        console.warn("Monaco loader failed; using the fallback editor.", error);
+        resolve(false);
+      }
+    });
+  </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/lib/codemirror.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/mode/xml/xml.js"></script>
@@ -2003,7 +2040,9 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/addon/edit/closetag.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/addon/selection/active-line.js"></script>
   <script>
-    (() => {
+    (async () => {
+      await window.__kodelithMonacoReady;
+      (() => {
       "use strict";
 
       const STORAGE_KEY = "orbit-studio-v1";
@@ -2223,10 +2262,22 @@ button.addEventListener("click", () => {
         aiSend: document.getElementById("aiSend")
       };
 
-      // Upgrade the native textarea to a real editor while keeping a safe textarea fallback.
+      // Monaco is the primary editor. CodeMirror remains a network-failure fallback.
       const nativeEditor = elements.editor;
       let codeMirror = null;
-      if (window.CodeMirror) {
+      if (window.monaco && window.KodelithMonacoAdapter) {
+        try {
+          codeMirror = new window.KodelithMonacoAdapter(nativeEditor);
+          elements.editor = codeMirror;
+          elements.editor.closest(".editor-surface").classList.add("monaco-ready");
+          elements.gutter.hidden = true;
+        } catch (error) {
+          console.error("Monaco could not start; trying the fallback editor:", error);
+          codeMirror = null;
+          elements.editor = nativeEditor;
+        }
+      }
+      if (!codeMirror && window.CodeMirror) {
         try {
           codeMirror = window.CodeMirror.fromTextArea(nativeEditor, {
             value: nativeEditor.value,
@@ -6667,7 +6718,8 @@ async function sendAiMessage(event) {
         void initializeCloud();
       })();
     })();
-  </script>
+
+    })();  </script>
   <script>
     (() => {
       const updateButton = document.getElementById("updateAppButton");

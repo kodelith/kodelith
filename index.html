@@ -6219,7 +6219,14 @@ async function sendAiMessage(event) {
         if (!event.target.closest("#tabContextMenu")) hideTabContextMenu();
       });
       window.addEventListener("resize", hideTabContextMenu);
-      elements.editor.addEventListener("input", saveEditorValue);
+      if (codeMirror && codeMirror.editor && typeof codeMirror.on === "function") {
+        // Monaco's model-change event is the authoritative input signal. This
+        // bypasses textarea-style event shims so every keystroke reaches the
+        // existing project state, local recovery copy, and Supabase autosave.
+        codeMirror.on("change", saveEditorValue);
+      } else {
+        elements.editor.addEventListener("input", saveEditorValue);
+      }
       renderCssColorDecorations(elements.editor.value);
       elements.editor.addEventListener("input", updateHtmlSuggestions);
       elements.editor.addEventListener("keyup", updateHtmlSuggestions);

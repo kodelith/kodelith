@@ -3163,15 +3163,19 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
         if (editorReady && elements.editor.dataset.file !== activeFile) {
           elements.editor.value = project.files[activeFile];
           elements.editor.dataset.file = activeFile;
-          if (codeMirror) {
-            const kind = fileKind(activeFile);
-            codeMirror.setOption("mode", kind === "html" ? "text/html" : kind === "css" ? "text/css" : kind === "js" ? "text/javascript" : kind === "c" ? "text/x-csrc" : "text/plain");
-            codeMirror.setOption("autoCloseTags", kind === "html");
-          }
           elements.editor.scrollTop = 0;
           elements.editor.scrollLeft = 0;
           updateLineNumbers();
           updateCursorPosition();
+        }
+        // Always synchronize the active file language, including the first render.
+        // This prevents Monaco from keeping its default HTML/plaintext tokenizer
+        // when the active file was already selected before the editor initialized.
+        if (editorReady && codeMirror) {
+          const kind = fileKind(activeFile);
+          const language = kind === "html" ? "text/html" : kind === "css" ? "text/css" : kind === "js" ? "text/javascript" : kind === "c" ? "text/x-csrc" : "text/plain";
+          codeMirror.setOption("mode", language);
+          codeMirror.setOption("autoCloseTags", kind === "html");
         }
         elements.statusFile.textContent = editorReady ? fileKind(activeFile).toUpperCase() : "NO FILE";
         elements.previewUrl.textContent = `kodelith://preview/${Object.keys(project.files).length ? (project.files["index.html"] ? "index.html" : "no-entry-file") : "empty"}`;
@@ -4699,7 +4703,45 @@ async function sendAiMessage(event) {
         const js=typeof files["script.js"]==="string"?files["script.js"]:"";
         html=html.replace(/<link\b(?=[^>]*\bhref\s*=\s*["']style\.css["'])[^>]*>/gi,"");
         html=html.replace(/<script\b(?=[^>]*\bsrc\s*=\s*["']script\.js["'])[^>]*>\s*<\/script\s*>/gi,"");
-        const styleTag=css?"<style>"+css+"</style>":"";
+        const styleTag=css?"<style>"+css+"
+/* Compact editor file tabs: these are the filename boxes directly above the code. */
+.editor-top .tabs > .tab {
+  box-sizing: border-box !important;
+  flex: 0 0 96px !important;
+  width: 96px !important;
+  min-width: 96px !important;
+  max-width: 96px !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 5px !important;
+  gap: 4px !important;
+  font-size: 10px !important;
+}
+.editor-top .tabs > .tab:hover,
+.editor-top .tabs > .tab:focus-visible,
+.editor-top .tabs > .tab:focus-within {
+  flex-basis: 96px !important;
+  width: 96px !important;
+}
+.editor-top .tabs > .tab .tab-name {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+.editor-top .tabs > .tab .file-icon,
+.editor-top .tabs > .tab .file-type-icon {
+  width: 13px !important;
+  height: 13px !important;
+  flex: 0 0 13px !important;
+}
+.editor-top .tabs > .tab .tab-close {
+  width: 15px !important;
+  height: 15px !important;
+  flex: 0 0 15px !important;
+  font-size: 12px !important;
+}
+</style>":"";
         const scriptTag=js?"<script>"+js.replace(/<\/script/gi,"<\\/script")+"<" + "/script>":"";
         if(/<\/head\s*>/i.test(html))html=html.replace(/<\/head\s*>/i,styleTag+"</head>");
         else html=styleTag+html;

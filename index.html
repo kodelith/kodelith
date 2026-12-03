@@ -1894,6 +1894,11 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       <div class="admin-stats" id="adminStats"><div class="settings-empty">Loading platform stats…</div></div>
       <div class="admin-users-head"><div><strong>Accounts</strong><small id="adminUserCount">Loading accounts…</small></div><div class="admin-user-tools"><select class="admin-user-filter" id="adminUserFilter" aria-label="Filter accounts"><option value="all">All accounts</option><option value="active">Active</option><option value="banned">Temporarily banned</option><option value="admins">Admins</option><option value="never-signed-in">Never signed in</option></select><select class="admin-user-filter" id="adminUserSort" aria-label="Sort accounts"><option value="recent">Recently active</option><option value="joined">Recently joined</option><option value="username">Username A–Z</option></select><button type="button" id="adminInviteButton">＋ Add user</button><input id="adminUserSearch" type="search" placeholder="Search accounts…" aria-label="Search accounts"></div></div>
       <div class="admin-user-list" id="adminUserList"><div class="settings-empty">Loading accounts…</div></div>
+      <section class="admin-feedback-section" id="adminPasswordResetSection">
+        <div class="admin-feedback-heading"><div><strong>Password reset requests</strong><small id="adminPasswordResetCount">Loading requests…</small></div><button type="button" id="adminPasswordResetRefresh">Refresh</button></div>
+        <div id="adminPasswordResetList" class="admin-feedback-list"><div class="settings-empty">Loading requests…</div></div>
+        <div id="adminResetPinNotice" class="admin-reset-pin-notice" hidden><strong id="adminResetPinText"></strong><button type="button" id="adminResetPinCopy">Copy PIN</button><small>Share this one-time PIN directly with the account owner. It expires in 10 minutes.</small></div>
+      </section>
       <section class="admin-feedback-section"><div class="admin-feedback-heading"><div><strong>Feedback inbox</strong><small id="adminFeedbackCount">Loading feedback…</small></div><button type="button" id="adminFeedbackRefresh">Refresh</button></div><div id="adminFeedbackList" class="admin-feedback-list"><div class="settings-empty">Loading feedback…</div></div></section>
       <div class="admin-footer"><span>Operator actions are checked by the server on every request.</span><button type="button" id="adminRefresh">Refresh</button></div>
     </section>
@@ -1905,8 +1910,10 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       <p id="authDescription">Access your cloud projects from any device.</p>
       <label id="authEmailLabel" for="authEmail">Username</label>
       <input id="authEmail" type="text" maxlength="24" minlength="3" pattern="[A-Za-z0-9_]{3,24}" autocomplete="username" autocapitalize="none" spellcheck="false" required>
-      <label for="authPassword">Password</label>
+      <label id="authPasswordLabel" for="authPassword">Password</label>
       <input id="authPassword" type="password" minlength="8" autocomplete="current-password" required>
+      <label id="authPinLabel" for="authPin" hidden>6-digit Operator PIN</label>
+      <input id="authPin" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="Enter PIN from Operator" hidden>
       <button id="togglePasswordVisibility" class="password-visibility" type="button" aria-pressed="false">Show password</button>
       <p class="auth-hint" id="authHint">Enter the username you were given and your password.</p>
       <p class="auth-message" id="authMessage" role="status" aria-live="polite" hidden></p>
@@ -2160,6 +2167,9 @@ button.addEventListener("click", () => {
         authEmail: document.getElementById("authEmail"),
         authEmailLabel: document.getElementById("authEmailLabel"),
         authPassword: document.getElementById("authPassword"),
+        authPasswordLabel: document.getElementById("authPasswordLabel"),
+        authPin: document.getElementById("authPin"),
+        authPinLabel: document.getElementById("authPinLabel"),
         togglePasswordVisibility: document.getElementById("togglePasswordVisibility"),
         authHint: document.getElementById("authHint"),
         authMessage: document.getElementById("authMessage"),
@@ -4329,12 +4339,34 @@ async function sendAiMessage(event) {
         return data;
       }
       async function loadAdminFeedback(){const host=document.getElementById("adminFeedbackList"),count=document.getElementById("adminFeedbackCount");host.textContent="Loading feedback…";try{const data=await invokeAdminControl({action:"feedback"});const rows=Array.isArray(data.feedback)?data.feedback:[];count.textContent=rows.length+" recent messages";host.replaceChildren();if(!rows.length){const empty=document.createElement("div");empty.className="settings-empty";empty.textContent="No feedback received yet.";host.append(empty);return;}for(const item of rows){const card=document.createElement("article");card.className="admin-feedback-card";const top=document.createElement("div");top.className="admin-feedback-meta";const who=document.createElement("strong");who.textContent=(item.display_name?item.display_name+" · ":"")+"@"+String(item.username||"unknown");const when=document.createElement("time");when.textContent=item.created_at?new Date(item.created_at).toLocaleString():"";top.append(who,when);const category=document.createElement("span");category.className="admin-feedback-category";category.textContent=String(item.category||"feedback").replace(/\b\w/g,c=>c.toUpperCase());const message=document.createElement("p");message.textContent=String(item.message||"");card.append(top,category,message);if(item.page_context){const context=document.createElement("small");context.textContent="From: "+item.page_context;card.append(context);}host.append(card);}}catch(error){count.textContent="Could not load feedback";host.textContent=error.message||"Feedback inbox unavailable.";}}
+      async function loadAdminPasswordResetRequests(){
+        const host=document.getElementById("adminPasswordResetList"),count=document.getElementById("adminPasswordResetCount");
+        if(!host||!count)return;host.textContent="Loading requests…";
+        try{
+          const data=await invokeAdminControl({action:"password-reset-list"}),rows=Array.isArray(data.requests)?data.requests:[];
+          count.textContent=rows.length+" open request"+(rows.length===1?"":"s");host.replaceChildren();
+          if(!rows.length){const empty=document.createElement("div");empty.className="settings-empty";empty.textContent="No pending password reset requests.";host.append(empty);return;}
+          for(const item of rows){
+            const card=document.createElement("article");card.className="admin-feedback-card";
+            const top=document.createElement("div");top.className="admin-feedback-meta";
+            const who=document.createElement("strong");who.textContent="@"+String(item.username_key||"unknown");
+            const when=document.createElement("time");when.textContent=item.created_at?new Date(item.created_at).toLocaleString():"";top.append(who,when);
+            const state=document.createElement("p");state.textContent=item.status==="pin_issued"?"PIN issued · expires "+(item.expires_at?new Date(item.expires_at).toLocaleTimeString():"soon"):"Waiting for Operator review";card.append(top,state);
+            if(item.status==="pending"){
+              const button=document.createElement("button");button.type="button";button.textContent="Generate one-time PIN";
+              button.addEventListener("click",async()=>{button.disabled=true;try{const result=await invokeAdminControl({action:"password-reset-issue",requestId:item.id});const notice=document.getElementById("adminResetPinNotice");document.getElementById("adminResetPinText").textContent="PIN for @"+result.username+": "+result.pin;notice.hidden=false;document.getElementById("adminResetPinCopy").dataset.pin=result.pin;showToast("One-time PIN generated. Share it with the user directly.");await loadAdminPasswordResetRequests();}catch(error){showToast(error.message||"Could not generate reset PIN.");button.disabled=false;}});
+              card.append(button);
+            }
+            host.append(card);
+          }
+        }catch(error){count.textContent="Could not load requests";host.textContent=error.message||"Reset request inbox unavailable.";}
+      }
       async function loadAdminPanel(){
         if(!await refreshAdminAccess()){showToast("Admin access only.");return;}
         document.getElementById("adminBackdrop").hidden=false;document.getElementById("adminStats").textContent="Loading platform stats…";document.getElementById("adminUserList").textContent="Loading accounts…";
         try{const data=await invokeAdminControl({action:"overview"});renderAdminStats(data.stats||{});adminUsersCache=Array.isArray(data.users)?data.users:[];renderAdminUsers();}
         catch(error){console.error("Admin panel load failed:",error);document.getElementById("adminStats").textContent="Admin data unavailable.";document.getElementById("adminUserList").textContent=error.message||"Could not load accounts.";}
-        await loadAdminFeedback();
+        await Promise.all([loadAdminFeedback(),loadAdminPasswordResetRequests()]);
       }
       async function changeAdminUserStatus(userId,banned,username){
         if(!await refreshAdminAccess())return;
@@ -4345,6 +4377,8 @@ async function sendAiMessage(event) {
       document.getElementById("adminClose").addEventListener("click",()=>document.getElementById("adminBackdrop").hidden=true);
       document.getElementById("adminRefresh").addEventListener("click",loadAdminPanel);
       document.getElementById("adminFeedbackRefresh").addEventListener("click",()=>{if(adminAccess)void loadAdminFeedback();});
+      document.getElementById("adminPasswordResetRefresh").addEventListener("click",()=>{if(adminAccess)void loadAdminPasswordResetRequests();});
+      document.getElementById("adminResetPinCopy").addEventListener("click",async()=>{const pin=document.getElementById("adminResetPinCopy").dataset.pin||"";try{await navigator.clipboard.writeText(pin);showToast("PIN copied.");}catch{showToast("Copy is unavailable. Select the PIN in the Operator panel.");}});
       document.getElementById("adminInviteButton").addEventListener("click",async()=>{if(!await refreshAdminAccess())return;openNameModal({title:"Add a Kodelith user",description:"Create an invitation for a new username. They can activate it with their own password.",button:"Create invitation",placeholder:"e.g. new_creator",maxLength:24,action:value=>{const clean=value.trim();if(!/^[A-Za-z0-9_]{3,24}$/.test(clean)){showToast("Use 3–24 letters, numbers or underscores.");return false;}void(async()=>{try{await invokeAdminControl({action:"create-invite",username:clean});showToast("New user @"+clean+" can now activate their account.");await loadAdminPanel();}catch(error){showToast(error.message||"Could not create invite.");}})();return true;}});});
 
       document.getElementById("adminUserSearch").addEventListener("input",renderAdminUsers);
@@ -4725,6 +4759,11 @@ async function sendAiMessage(event) {
     .schedule-signout-controls button{min-height:34px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel-raised);cursor:pointer;font-size:11px}
     .schedule-signout-controls button.confirm{background:var(--accent);border-color:var(--accent);color:white}
     #scheduledSignOutStatus{margin:9px 0 0;font-size:10px}
+
+    .admin-reset-pin-notice{display:grid;gap:7px;margin-top:10px;padding:12px;border:1px solid var(--accent);border-radius:9px;background:var(--panel-soft)}
+    .admin-reset-pin-notice strong{font-size:15px;letter-spacing:.08em}
+    .admin-reset-pin-notice button{justify-self:start;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel-raised);cursor:pointer}
+    .admin-reset-pin-notice small{color:var(--muted);font-size:10px}
 </style>":"";
         const scriptTag=js?"<script>"+js.replace(/<\/script/gi,"<\\/script")+"<" + "/script>":"";
         if(/<\/head\s*>/i.test(html))html=html.replace(/<\/head\s*>/i,styleTag+"</head>");
@@ -5132,10 +5171,15 @@ async function sendAiMessage(event) {
       function setAuthMode(mode) {
         authMode = mode;
         const activating = mode === "activate";
-        elements.authTitle.textContent = activating ? "Activate your Kodelith account" : "Sign in to Kodelith";
+        const recoveryRequest = mode === "recovery-request";
+        const recoveryReset = mode === "recovery-reset";
+        const signingIn = mode === "signin";
+        elements.authTitle.textContent = activating ? "Create your Kodelith account" : recoveryRequest || recoveryReset ? "Reset your password" : "Sign in to Kodelith";
         elements.authDescription.textContent = activating
-          ? "Enter the username provided by Kodelith and choose your password."
-          : "Sign in with the username provided to you.";
+          ? "Create an account using the username provided to you."
+          : recoveryRequest ? "Enter your username. The Operator will review your request and issue a one-time PIN."
+          : recoveryReset ? "Enter the one-time PIN from the Operator and choose a new password."
+          : "Log in to access your saved projects and account.";
         elements.authEmailLabel.textContent = "Username";
         elements.authEmailLabel.hidden = false;
         elements.authEmail.hidden = false;
@@ -5143,25 +5187,30 @@ async function sendAiMessage(event) {
         elements.authEmail.maxLength = 24;
         elements.authEmail.minLength = 3;
         elements.authEmail.pattern = "[A-Za-z0-9_]{3,24}";
-        elements.authEmail.placeholder = "Your assigned username";
+        elements.authEmail.placeholder = "Your username";
         elements.authEmail.autocomplete = "username";
-        elements.authPassword.autocomplete = activating ? "new-password" : "current-password";
-        elements.authPassword.required = true;
+        elements.authPasswordLabel.hidden = recoveryRequest;
+        elements.authPassword.hidden = recoveryRequest;
+        elements.authPassword.autocomplete = activating || recoveryReset ? "new-password" : "current-password";
+        elements.authPassword.required = !recoveryRequest;
         elements.authPassword.minLength = 8;
-        elements.authHint.hidden = false;
-        elements.authHint.textContent = activating
-          ? "Choose a password with at least 8 characters. Your username must have been issued by Kodelith."
-          : "Enter your username and password.";
-        elements.authModeToggle.hidden = false;
-        elements.authModeToggle.textContent = activating ? "Already activated? Sign in" : "First time? Activate assigned username";
-        elements.forgotPasswordButton.hidden = true;
+        elements.authPinLabel.hidden = !recoveryReset;
+        elements.authPin.hidden = !recoveryReset;
+        elements.authPin.required = recoveryReset;
+        elements.authHint.hidden = recoveryRequest || recoveryReset;
+        elements.authHint.textContent = activating ? "Your username must have been issued by Kodelith. Use at least 8 characters for your password." : "Enter your username and password.";
+        elements.authModeToggle.hidden = !(signingIn || activating);
+        elements.authModeToggle.textContent = activating ? "Already have an account? Log in" : "Create account";
+        elements.forgotPasswordButton.hidden = !signingIn;
         elements.resendConfirmationButton.hidden = true;
-        elements.submitAuth.textContent = activating ? "Activate account" : "Sign in";
+        elements.submitAuth.textContent = activating ? "Create account" : recoveryRequest ? "Request reset PIN" : recoveryReset ? "Reset password" : "Log in";
         elements.authMessage.hidden = true;
         elements.authMessage.textContent = "";
         elements.authMessage.classList.remove("error");
         elements.authPassword.value = "";
+        elements.authPin.value = "";
         elements.authPassword.type = "password";
+        elements.togglePasswordVisibility.hidden = recoveryRequest;
         elements.togglePasswordVisibility.textContent = "Show password";
         elements.togglePasswordVisibility.setAttribute("aria-pressed", "false");
       }
@@ -5194,19 +5243,31 @@ async function sendAiMessage(event) {
         const username = elements.authEmail.value.trim();
         const password = elements.authPassword.value;
         try {
+          if (authMode === "recovery-request") {
+            const { data, error } = await supabaseClient.functions.invoke("password-recovery", { body: { action: "request", username } });
+            if (error) throw error;
+            const message = data?.message || "If the account exists, the Operator can review your reset request.";
+            setAuthMode("recovery-reset");
+            elements.authEmail.value = username;
+            setAuthMessage(message);
+            elements.authPin.focus();
+            return;
+          }
+          if (authMode === "recovery-reset") {
+            const { data, error } = await supabaseClient.functions.invoke("password-recovery", { body: { action: "reset", username, pin: elements.authPin.value.trim(), password } });
+            if (error) throw error;
+            if (!data?.ok) throw new Error(data?.error || "Password reset was not completed.");
+            setAuthMode("signin");
+            elements.authEmail.value = username;
+            setAuthMessage(data.message || "Password updated. You can now log in.");
+            return;
+          }
           const { data, error } = await supabaseClient.functions.invoke("username-login", {
-            body: {
-              action: authMode === "activate" ? "activate" : "login",
-              username,
-              password
-            }
+            body: { action: authMode === "activate" ? "activate" : "login", username, password }
           });
           if (error) throw error;
           if (!data || !data.session) throw new Error(data?.error || "Account sign-in failed.");
-          const { error: sessionError } = await supabaseClient.auth.setSession({
-            access_token: data.session.access_token,
-            refresh_token: data.session.refresh_token
-          });
+          const { error: sessionError } = await supabaseClient.auth.setSession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
           if (sessionError) throw sessionError;
           saveAccountSession(data.session);
           closeAuth();
@@ -5245,7 +5306,7 @@ async function sendAiMessage(event) {
         }
       }
 
-      async function sendPasswordReset(){openNameModal({title:"Reset your password",description:"Enter the email address linked to your Kodelith account.",button:"Send reset link",placeholder:"you@example.com",inputType:"email",inputMode:"email",maxLength:254,autocomplete:"email",action:value=>{const email=value.trim();if(!email)return false;void(async()=>{try{const {error}=await supabaseClient.auth.resetPasswordForEmail(email,{redirectTo:AUTH_REDIRECT_URL});if(error)throw error;setAuthMessage("If an account exists for that email, a password reset link is on its way.");}catch(error){setAuthMessage(error.message||"Could not request a password reset. Try again.",true);}})();return true;}});}
+      function sendPasswordReset(){setAuthMode("recovery-request");elements.authBackdrop.hidden=false;elements.authEmail.focus();}
 
       let destructiveConfirmTimer = 0;
       let destructiveConfirmRemaining = 0;

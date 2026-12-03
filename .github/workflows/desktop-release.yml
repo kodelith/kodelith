@@ -1,0 +1,42 @@
+name: Build Kodelith for macOS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - ".github/workflows/desktop-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos-arm64:
+    runs-on: macos-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Set unique app version
+        working-directory: desktop
+        run: |
+          VERSION="1.0.${GITHUB_RUN_NUMBER}"
+          npm version "$VERSION" --no-git-tag-version
+
+      - name: Install dependencies
+        working-directory: desktop
+        run: npm install
+
+      - name: Build and publish macOS Apple Silicon app
+        working-directory: desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx electron-builder --mac dmg --arm64 --publish always

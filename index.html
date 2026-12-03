@@ -1914,11 +1914,11 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       <p>Switch accounts instantly or add another account. Saved sessions stay on this device.</p>
       <div class="account-list" id="accountList"></div>
       <section class="schedule-signout-card" id="scheduleSignOutCard">
-        <div><strong>Schedule sign out</strong><p>Automatically sign this account out of this browser on this device every day at the time you choose, using this device's local time. It does not sign the account out on other devices.</p></div>
+        <div><strong>Automatic sign-out</strong><p>Choose a time for Kodelith to sign this account out every day on this device. The time follows this device's clock. Only this device is affected; your account stays signed in on your other devices.</p><p><strong>After sign-out:</strong> Kodelith will not sign you back in automatically. You must enter your username and password yourself when you want to sign in again.</p></div>
         <div class="schedule-signout-controls">
           <label>Sign out every day at <input id="signOutTime" type="time" value="22:00" required></label>
-          <button type="button" class="confirm" id="scheduleSignOutButton">Save daily sign-out time</button>
-          <button type="button" id="cancelScheduledSignOut" hidden>Cancel schedule</button>
+          <button type="button" class="confirm" id="scheduleSignOutButton">Save sign-out time</button>
+          <button type="button" id="cancelScheduledSignOut" hidden>Turn off schedule</button>
         </div>
         <p id="scheduledSignOutStatus" role="status" aria-live="polite"></p>
       </section>
@@ -4651,8 +4651,8 @@ async function sendAiMessage(event) {
         card.hidden=!Boolean(cloudUser?.id);
         const saved=cloudUser?.id?readScheduledSignOut(cloudUser.id):null;
         cancel.hidden=!saved;
-        if(saved){timeInput.value=saved.time;const [h,m]=saved.time.split(":").map(Number),label=new Date(2000,0,1,h,m).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});status.textContent="Daily sign out is set for "+label+" on this device only.";}
-        else status.textContent="No daily automatic sign out is scheduled on this device.";
+        if(saved){timeInput.value=saved.time;const [h,m]=saved.time.split(":").map(Number),label=new Date(2000,0,1,h,m).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});status.textContent="Scheduled: this account will sign out every day at "+label+". You will need to sign in manually afterward.";}
+        else status.textContent="No automatic sign-out time is set.";
       }
       async function performScheduledSignOut(userId,forceActive=false){
         if(!userId||!supabaseClient)return;
@@ -4663,7 +4663,7 @@ async function sendAiMessage(event) {
           if(isActive){const {error}=await supabaseClient.auth.signOut({scope:"local"});if(error)throw error;}
           localStorage.setItem(ACCOUNT_SESSIONS_KEY,JSON.stringify(readSavedAccounts().filter(item=>item.user_id!==userId)));
           if(isActive)handleSignedOut();
-          showToast("Scheduled sign out completed on this device.");
+          showToast("You have been signed out on this device. Kodelith will not sign you back in automatically.");
           startScheduledSignOut();
         }catch(error){console.error("Scheduled sign out failed:",error);showToast("Automatic sign out could not finish. Please sign out manually.");}
       }
@@ -4693,12 +4693,12 @@ async function sendAiMessage(event) {
         const [hour,minute]=time.split(":").map(Number),target=new Date();target.setHours(hour,minute,0,0);
         const value={userId:cloudUser.id,time,lastRunDate:target.getTime()<=Date.now()?localDayKey():null};
         try{localStorage.setItem(scheduledSignOutKey(cloudUser.id),JSON.stringify(value));}catch{showToast("This browser could not save the sign-out schedule.");return;}
-        startScheduledSignOut();renderScheduledSignOutStatus();showToast("Daily sign out saved for this device.");
+        startScheduledSignOut();renderScheduledSignOutStatus();showToast("Sign-out time saved. You will need to sign in manually after Kodelith signs you out.");
       }
       function cancelDeviceSignOut(){
         if(!cloudUser?.id)return;try{localStorage.removeItem(scheduledSignOutKey(cloudUser.id));}catch{}
         if(scheduledSignOutTimer)clearTimeout(scheduledSignOutTimer);scheduledSignOutTimer=0;
-        renderScheduledSignOutStatus();startScheduledSignOut();showToast("Daily sign out cancelled.");
+        renderScheduledSignOutStatus();startScheduledSignOut();showToast("Automatic sign-out schedule turned off.");
       }
       document.getElementById("scheduleSignOutButton").addEventListener("click",scheduleDeviceSignOut);
       document.getElementById("cancelScheduledSignOut").addEventListener("click",cancelDeviceSignOut);

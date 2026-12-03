@@ -63,7 +63,7 @@
       this.editor = monaco.editor.create(this.host, {
         value: textarea.value || "",
         language: "html",
-        theme: initialTheme,
+        theme: this.currentTheme,
         automaticLayout: true,
         minimap: { enabled: false },
         fontFamily: '"Cascadia Code", "SFMono-Regular", Menlo, Consolas, monospace',
@@ -214,7 +214,7 @@
     }
     setOption(name, value) {
       if (name === "mode") {
-        const languages = { "text/html": "html", "text/css": "css", "text/javascript": "javascript", "text/x-csrc": "c", "text/plain": "plaintext" };
+        const languages = { "text/html": "html", "text/css": "css", "text/javascript": "javascript", "text/x-csrc": "cpp", "text/plain": "plaintext" };
         monaco.editor.setModelLanguage(this.editor.getModel(), languages[value] || "plaintext");
       } else if (name === "tabSize") {
         this.editor.getModel().updateOptions({ tabSize: value });

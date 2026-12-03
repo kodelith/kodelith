@@ -2049,7 +2049,9 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
     window.__kodelithMonacoReady = new Promise(resolve => {
       let settled = false;
       const finish = value => { if (settled) return; settled = true; resolve(value); };
-      window.setTimeout(() => finish(false), 12000);
+      // Never hold the entire editor startup for a slow Monaco CDN/module download.
+      // The app can start with CodeMirror or the native textarea as a safe fallback.
+      window.setTimeout(() => finish(false), 3000);
       if (!window.require || typeof window.require.config !== "function") { finish(false); return; }
       const monacoBase = "https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/";
       window.MonacoEnvironment = {

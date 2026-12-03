@@ -2484,6 +2484,7 @@ button.addEventListener("click", () => {
       let toastTimer = 0;
       let authMode = "signin";
       let supabaseClient = null;
+      let supabaseLoadPromise = null;
       let cloudUser = null;
       let cloudReady = false;
       let loadedCloudUserId = "";
@@ -2885,10 +2886,38 @@ button.addEventListener("click", () => {
 
       async function initializeCloud() {
         if (!window.supabase || typeof window.supabase.createClient !== "function") {
-          elements.accountButton.disabled = true;
-          elements.accountButton.title = "The account service could not be loaded.";
-          showToast("Account sign-in couldn't load. Check your internet connection and refresh.");
-          return;
+          // The editor can start before a slow CDN finishes. Retry the account SDK
+          // here instead of permanently disabling sign-in after the first timeout.
+          if (!supabaseLoadPromise) {
+            supabaseLoadPromise = new Promise(resolve => {
+              const script = document.createElement("script");
+              script.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+              script.async = true;
+              let settled = false;
+              const finish = loaded => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                script.onload = script.onerror = null;
+                resolve(loaded && !!window.supabase && typeof window.supabase.createClient === "function");
+              };
+              const timer = setTimeout(() => {
+                script.remove();
+                finish(false);
+              }, 15000);
+              script.onload = () => finish(true);
+              script.onerror = () => finish(false);
+              document.head.append(script);
+            });
+          }
+          const sdkLoaded = await supabaseLoadPromise;
+          if (!sdkLoaded) {
+            supabaseLoadPromise = null;
+            elements.accountButton.disabled = false;
+            elements.accountButton.title = "Account service unavailable. Click to retry.";
+            showToast("Account service is still unavailable. Check your connection and try Sign in again.");
+            return;
+          }
         }
         supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
         const { data, error } = await supabaseClient.auth.getSession();
@@ -6111,7 +6140,7 @@ async function sendAiMessage(event) {
       elements.profileEditBackdrop.addEventListener("click",event => {if(event.target===elements.profileEditBackdrop)elements.profileEditBackdrop.hidden=true;});
       document.getElementById("profileViewClose").addEventListener("click",()=>{document.getElementById("profileBackdrop").hidden=true;});
       document.getElementById("profileBackdrop").addEventListener("click",event=>{if(event.target===event.currentTarget)event.currentTarget.hidden=true;});
-      elements.accountButton.addEventListener("click", () => { if(supabaseClient) void openAccountManager(); else openAuth("signin"); });
+      elements.accountButton.addEventListener("click", () => { if(supabaseClient) void openAccountManager(); else { elements.accountButton.disabled = true; void initializeCloud().then(() => { if (supabaseClient) void openAccountManager(); else openAuth("signin"); }).finally(() => { elements.accountButton.disabled = false; }); } });
       elements.togglePasswordVisibility.addEventListener("click", () => {
         const showing = elements.authPassword.type === "password";
         elements.authPassword.type = showing ? "text" : "password";

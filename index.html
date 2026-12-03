@@ -2425,22 +2425,8 @@ button.addEventListener("click", () => {
         return markers.filter(marker => content.includes(marker)).length >= 2 && !/<\\s*html[\\s>]/i.test(content);
       }
 
-      function repairLeakedProjectSource(project) {
-        if (!project || !project.files || typeof project.files !== "object") return false;
-        let repaired = false;
-        for (const [file, content] of Object.entries(project.files)) {
-          if (isOrbitInternalSourceLeak(content)) {
-            delete project.files[file];
-            project.openFiles = (project.openFiles || []).filter(name => name !== file);
-            if (project.activeFile === file) project.activeFile = "";
-            repaired = true;
-          }
-        }
-        if (!project.activeFile || !Object.hasOwn(project.files, project.activeFile)) {
-          project.activeFile = Object.keys(project.files).find(name => /\\.html?$/i.test(name)) || Object.keys(project.files)[0] || "";
-        }
-        return repaired;
-      }
+      // Never automatically delete or rewrite user project files based on their contents.
+      // Source validation belongs in diagnostics, not in workspace rendering.
 
       function readCloudCache(userId) {
         try {
@@ -2634,10 +2620,8 @@ button.addEventListener("click", () => {
             continue;
           }
           targetProject.files = targetProject.files || {};
-          /* Restore any cached file absent from a partial/stale cloud response. */
-          for (const [file, content] of Object.entries(workProject.files || {})) {
-            if (!Object.hasOwn(targetProject.files, file)) targetProject.files[file] = content;
-          }
+          // Apply only edits made locally since the baseline. If the local cache is unchanged,
+          // the cloud remains authoritative; stale cached files must not resurrect deleted files.
           const fileNames = new Set([...Object.keys(baseProject.files || {}),...Object.keys(workProject.files || {})]);
           for (const file of fileNames) {
             const hadBase = Object.hasOwn(baseProject.files || {},file);
@@ -2994,14 +2978,6 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
         }
         for (const id of ["newFileButton","newFolderButton","explorerMoreButton"]) document.getElementById(id).hidden = false;
         if (!Array.isArray(project.folders)) project.folders = [];
-        const repairedInternalSource = repairLeakedProjectSource(project);
-        if (repairedInternalSource) {
-          elements.editor.dataset.file = "";
-          queueMicrotask(() => {
-            scheduleSave();
-            showToast("Recovered Kodelith's editor from an accidental internal-code paste. Your other project files were kept.");
-          });
-        }
         elements.folderName.textContent = project.name.toLocaleUpperCase();
         elements.statusProject.textContent = project.name;
         elements.projectsCount.textContent = String(Object.keys(state.projects).length);

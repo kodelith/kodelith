@@ -57,16 +57,24 @@
         parameterHints: { enabled: true },
         occurrencesHighlight: "singleFile",
         folding: true,
+        foldingStrategy: "auto",
         foldingHighlight: true,
+        showFoldingControls: "always",
+        glyphMargin: true,
+        lineNumbers: "on",
+        unfoldOnClickAfterEndOfLine: true,
         stickyScroll: { enabled: false },
         padding: { top: 12, bottom: 24 },
         ariaLabel: textarea.getAttribute("aria-label") || "Kodelith code editor"
       });
 
       this.editor.onDidChangeModelContent(() => {
-        if (!this.suppressChanges) this.inputListeners.forEach(listener => {
-          try { listener(); } catch (error) { console.error(error); }
-        });
+        if (!this.suppressChanges) {
+          const event = typeof Event === "function" ? new Event("input", { bubbles: true }) : null;
+          this.inputListeners.forEach(listener => {
+            try { listener(event); } catch (error) { console.error("Kodelith editor input handler failed:", error); }
+          });
+        }
         this.emit("change", this);
       });
       this.editor.onDidChangeCursorPosition(() => this.emit("cursorActivity", this));

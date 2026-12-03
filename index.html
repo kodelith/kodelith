@@ -6658,7 +6658,8 @@ async function sendAiMessage(event) {
             showUpdateStatus("Updating…");
             navigator.serviceWorker.addEventListener("controllerchange", () => window.location.reload(), { once: true });
           } else {
-            showUpdateStatus("Checked");
+            showUpdateStatus("Reloading…");
+            window.setTimeout(() => window.location.reload(), 250);
           }
         } catch (error) {
           console.warn("Kodelith update check failed:", error);

@@ -1,5 +1,5 @@
-const CACHE_NAME = "kodelith-shell-v4";
-const STATIC_CACHE = "kodelith-assets-v4";
+const CACHE_NAME = "kodelith-shell-v5";
+const STATIC_CACHE = "kodelith-assets-v5";
 
 self.addEventListener("install", event => {
   event.waitUntil((async () => {

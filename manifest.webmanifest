@@ -1,0 +1,24 @@
+{
+  "id": "./",
+  "name": "Kodelith — Code Editor",
+  "short_name": "Kodelith",
+  "description": "A browser-based code editor with live preview, projects and collaboration.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1c1430",
+  "theme_color": "#7953d2",
+  "categories": [
+    "developer",
+    "productivity",
+    "education"
+  ],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1548,8 +1548,8 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       </div>
       <div class="topbar-spacer"></div>
       <button class="top-action" id="themeToggle" type="button" title="Switch color theme" aria-label="Switch color theme" aria-pressed="false">◐</button>
-      <button class="top-action" id="installAppButton" type="button" title="Install Kodelith on this device">↓ <span class="top-action-label">Install app</span></button>
-      <button class="top-action" id="updateAppButton" type="button" title="Check for Kodelith updates">↻ <span class="top-action-label">Update</span></button>
+      <button class="top-action" id="installAppButton" type="button" title="Download the Kodelith macOS app">↓ <span class="top-action-label">Download Kodelith</span></button>
+      <button class="top-action" id="updateAppButton" type="button" title="Update Kodelith">↻ <span class="top-action-label">Update</span></button>
       <div class="save-state" title="Saved in this browser">
         <span class="save-dot" id="saveDot"></span><span id="saveLabel">Saved locally</span>
       </div>
@@ -6618,69 +6618,58 @@ async function sendAiMessage(event) {
   </script>
   <script>
     (() => {
-      const installButton = document.getElementById("installAppButton");
+      const downloadButton = document.getElementById("installAppButton");
       const updateButton = document.getElementById("updateAppButton");
-      let installPrompt = null;
+      const updateLabel = updateButton.querySelector(".top-action-label");
+      const releaseDownload = "https://github.com/kodelith/kodelith/releases/latest/download/Kodelith-mac-arm64.dmg";
       let serviceWorkerRegistration = null;
-      const showInstallHelp = () => {
-        alert("To install Kodelith in Chrome, open the ⋮ menu and choose Cast, save and share → Install page as app (or Install Kodelith). On Safari for Mac, choose File → Add to Dock.");
-      };
-      window.addEventListener("beforeinstallprompt", event => {
-        event.preventDefault();
-        installPrompt = event;
+      let desktopUpdateReady = false;
+
+      downloadButton.addEventListener("click", () => {
+        window.open(releaseDownload, "_blank", "noopener,noreferrer");
       });
-      window.addEventListener("appinstalled", () => {
-        installPrompt = null;
-        installButton.hidden = true;
-      });
-      installButton.addEventListener("click", async () => {
-        if (!installPrompt) { showInstallHelp(); return; }
-        installPrompt.prompt();
-        await installPrompt.userChoice;
-        installPrompt = null;
-      });
+
       const showUpdateStatus = message => {
-        updateButton.querySelector(".top-action-label").textContent = message;
-        window.setTimeout(() => { updateButton.querySelector(".top-action-label").textContent = "Update"; }, 3500);
+        updateLabel.textContent = message;
+        updateButton.title = message;
       };
-      updateButton.addEventListener("click", async () => {
-        if (!("serviceWorker" in navigator) || !serviceWorkerRegistration) {
-          showUpdateStatus("Reloading…");
-          window.location.reload();
-          return;
-        }
-        updateButton.disabled = true;
-        try {
-          await serviceWorkerRegistration.update();
-          const waiting = serviceWorkerRegistration.waiting;
-          if (waiting) {
-            waiting.postMessage({ type: "SKIP_WAITING" });
-            showUpdateStatus("Updating…");
-            navigator.serviceWorker.addEventListener("controllerchange", () => window.location.reload(), { once: true });
-          } else {
-            showUpdateStatus("Reloading…");
-            window.setTimeout(() => window.location.reload(), 250);
+
+      if (window.kodelithDesktop) {
+        window.kodelithDesktop.onUpdateStatus(status => {
+          if (status.startsWith("Update ready")) desktopUpdateReady = true;
+          showUpdateStatus(status);
+        });
+        updateButton.addEventListener("click", async () => {
+          if (desktopUpdateReady) {
+            await window.kodelithDesktop.installUpdate();
+            return;
           }
-        } catch (error) {
-          console.warn("Kodelith update check failed:", error);
-          showUpdateStatus("Retry update");
-        } finally {
-          updateButton.disabled = false;
-        }
-      });
+          updateButton.disabled = true;
+          showUpdateStatus(await window.kodelithDesktop.checkForUpdates());
+          window.setTimeout(() => { updateButton.disabled = false; }, 1200);
+        });
+      } else {
+        updateButton.addEventListener("click", async () => {
+          updateButton.disabled = true;
+          try {
+            if ("serviceWorker" in navigator && serviceWorkerRegistration) {
+              await serviceWorkerRegistration.update();
+            }
+            showUpdateStatus("Reloading…");
+            window.location.reload();
+          } catch (error) {
+            console.warn("Kodelith update check failed:", error);
+            showUpdateStatus("Try again");
+            updateButton.disabled = false;
+          }
+        });
+      }
+
       if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
         window.addEventListener("load", async () => {
           try {
             serviceWorkerRegistration = await navigator.serviceWorker.register("./service-worker.js");
             await serviceWorkerRegistration.update();
-            if (serviceWorkerRegistration.waiting) updateButton.classList.add("primary");
-            serviceWorkerRegistration.addEventListener("updatefound", () => {
-              const worker = serviceWorkerRegistration.installing;
-              if (!worker) return;
-              worker.addEventListener("statechange", () => {
-                if (worker.state === "installed" && navigator.serviceWorker.controller) updateButton.classList.add("primary");
-              });
-            });
           } catch (error) {
             console.warn("Kodelith offline support could not start:", error);
           }

@@ -1908,6 +1908,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
         <div class="settings-row"><div><strong>Deleted work</strong><small>Projects and files stay in the Bin for 7 days before they expire. Restore them any time before expiry.</small></div><button class="settings-tab" id="settingsOpenBin" type="button">Open Bin</button></div>
         <div class="settings-row"><div><strong>Change password</strong><small>Request a one-time PIN from the Operator, then set a new password. PINs expire after 2 minutes.</small></div><button class="settings-tab" id="settingsChangePassword" type="button">Change password</button></div>
         <div class="settings-row"><div><strong>Accounts</strong><small>Add another Kodelith account and switch between saved accounts from the account menu.</small></div><button class="settings-tab" id="settingsManageAccounts" type="button">Manage accounts</button></div>
+        <div class="settings-row"><div><strong>Install Kodelith app</strong><small>Install Kodelith on this device for an app-like window and quick access. Your account and workspace stay connected to this website.</small><small id="settingsInstallStatus" aria-live="polite">Available on supported browsers. No separate APK is required.</small></div><button class="settings-tab" id="settingsInstallApp" type="button">Install app</button></div>
       </section>
       <section class="settings-section" id="settingsBinSection" hidden>
         <div class="settings-row"><div><strong>Recently deleted</strong><small>Items are automatically removed after 7 days. Restore puts them back into your workspace.</small></div><button class="settings-tab" id="settingsRefreshBin" type="button">Refresh</button></div>
@@ -6676,6 +6677,57 @@ async function sendAiMessage(event) {
   </script>
   <script>
     (() => {
+      let deferredInstallPrompt = null;
+      const installAppButton = document.getElementById("settingsInstallApp");
+      const installStatus = document.getElementById("settingsInstallStatus");
+      const isInstalledApp = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+      if (isInstalledApp) {
+        installAppButton.textContent = "Installed";
+        installAppButton.disabled = true;
+        installStatus.textContent = "Kodelith is already installed on this device.";
+      }
+      window.addEventListener("beforeinstallprompt", event => {
+        event.preventDefault();
+        deferredInstallPrompt = event;
+        if (!isInstalledApp) {
+          installAppButton.disabled = false;
+          installStatus.textContent = "Ready to install on this device.";
+        }
+      });
+      window.addEventListener("appinstalled", () => {
+        deferredInstallPrompt = null;
+        installAppButton.textContent = "Installed";
+        installAppButton.disabled = true;
+        installStatus.textContent = "Kodelith was installed successfully.";
+      });
+      installAppButton.addEventListener("click", async () => {
+        if (isInstalledApp) {
+          installStatus.textContent = "Kodelith is already installed on this device.";
+          return;
+        }
+        if (deferredInstallPrompt) {
+          installAppButton.disabled = true;
+          deferredInstallPrompt.prompt();
+          const choice = await deferredInstallPrompt.userChoice;
+          deferredInstallPrompt = null;
+          installAppButton.disabled = false;
+          if (choice && choice.outcome === "accepted") {
+            installStatus.textContent = "Installation started. Follow your browser's confirmation.";
+          } else {
+            installStatus.textContent = "Installation was cancelled. You can try again any time.";
+          }
+          return;
+        }
+        const ua = navigator.userAgent || "";
+        if (/iPhone|iPad|iPod/i.test(ua)) {
+          installStatus.textContent = "In Safari, tap Share, then Add to Home Screen.";
+        } else if (/Macintosh|Mac OS X/i.test(ua) && /Safari/i.test(ua) && !/Chrome|Chromium/i.test(ua)) {
+          installStatus.textContent = "In Safari, choose File > Add to Dock.";
+        } else {
+          installStatus.textContent = "Open your browser's menu and choose Install Kodelith or Create shortcut > Open as window. If that option is missing, update your browser and reload this page.";
+        }
+      });
+
       const updateButton = document.getElementById("updateAppButton");
       const updateLabel = updateButton.querySelector(".top-action-label");
       let serviceWorkerRegistration = null;

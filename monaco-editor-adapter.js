@@ -16,16 +16,49 @@
       this.suppressChanges = false;
       this.widgets = new Set();
 
-      const initialTheme = document.body.classList.contains("dark-theme") ? "kodelith-dark" : "kodelith-light";
-      monaco.editor.defineTheme("kodelith-light", {
-        base: "vs", inherit: true, rules: [],
-        colors: { "editor.background": "#ffffff", "editor.foreground": "#1f1f1f", "editorLineNumber.foreground": "#858585", "editorLineNumber.activeForeground": "#333333", "editorCursor.foreground": "#7953d2", "editor.selectionBackground": "#add6ff", "editor.lineHighlightBackground": "#f6f8fa", "editorIndentGuide.background": "#e8e8e8" }
-      });
-      monaco.editor.defineTheme("kodelith-dark", {
-        base: "vs-dark", inherit: true, rules: [],
-        colors: { "editor.background": "#1e1e1e", "editor.foreground": "#d4d4d4", "editorLineNumber.foreground": "#858585", "editorLineNumber.activeForeground": "#c6c6c6", "editorCursor.foreground": "#aeafad", "editor.selectionBackground": "#264f78", "editor.lineHighlightBackground": "#252526", "editorIndentGuide.background": "#404040" }
-      });
-      monaco.editor.setTheme(initialTheme);
+      const themeDefinitions = {
+        "kodelith-light": {
+          base: "vs", inherit: true,
+          rules: [{ token: "comment", foreground: "008000", fontStyle: "italic" }, { token: "keyword", foreground: "0000FF" }, { token: "string", foreground: "A31515" }, { token: "number", foreground: "098658" }],
+          colors: { "editor.background": "#ffffff", "editor.foreground": "#1f1f1f", "editorLineNumber.foreground": "#858585", "editorLineNumber.activeForeground": "#333333", "editorCursor.foreground": "#7953d2", "editor.selectionBackground": "#add6ff", "editor.lineHighlightBackground": "#f6f8fa", "editorIndentGuide.background": "#e8e8e8" }
+        },
+        "kodelith-dark": {
+          base: "vs-dark", inherit: true,
+          rules: [{ token: "comment", foreground: "6A9955", fontStyle: "italic" }, { token: "keyword", foreground: "569CD6" }, { token: "string", foreground: "CE9178" }, { token: "number", foreground: "B5CEA8" }],
+          colors: { "editor.background": "#1e1e1e", "editor.foreground": "#d4d4d4", "editorLineNumber.foreground": "#858585", "editorLineNumber.activeForeground": "#c6c6c6", "editorCursor.foreground": "#aeafad", "editor.selectionBackground": "#264f78", "editor.lineHighlightBackground": "#252526", "editorIndentGuide.background": "#404040" }
+        },
+        "kodelith-monokai": {
+          base: "vs-dark", inherit: true,
+          rules: [{ token: "comment", foreground: "88846F", fontStyle: "italic" }, { token: "keyword", foreground: "F92672" }, { token: "string", foreground: "E6DB74" }, { token: "number", foreground: "AE81FF" }, { token: "type", foreground: "66D9EF" }, { token: "function", foreground: "A6E22E" }],
+          colors: { "editor.background": "#272822", "editor.foreground": "#F8F8F2", "editorLineNumber.foreground": "#90908A", "editorLineNumber.activeForeground": "#F8F8F2", "editorCursor.foreground": "#F8F8F0", "editor.selectionBackground": "#49483E", "editor.lineHighlightBackground": "#30312A", "editorIndentGuide.background": "#49483E" }
+        },
+        "kodelith-dracula": {
+          base: "vs-dark", inherit: true,
+          rules: [{ token: "comment", foreground: "6272A4", fontStyle: "italic" }, { token: "keyword", foreground: "FF79C6" }, { token: "string", foreground: "F1FA8C" }, { token: "number", foreground: "BD93F9" }, { token: "type", foreground: "8BE9FD" }, { token: "function", foreground: "50FA7B" }],
+          colors: { "editor.background": "#282A36", "editor.foreground": "#F8F8F2", "editorLineNumber.foreground": "#6272A4", "editorLineNumber.activeForeground": "#F8F8F2", "editorCursor.foreground": "#F8F8F0", "editor.selectionBackground": "#44475A", "editor.lineHighlightBackground": "#303341", "editorIndentGuide.background": "#44475A" }
+        },
+        "kodelith-github-dark": {
+          base: "vs-dark", inherit: true,
+          rules: [{ token: "comment", foreground: "8B949E", fontStyle: "italic" }, { token: "keyword", foreground: "FF7B72" }, { token: "string", foreground: "A5D6FF" }, { token: "number", foreground: "79C0FF" }, { token: "type", foreground: "FFA657" }, { token: "function", foreground: "D2A8FF" }],
+          colors: { "editor.background": "#0D1117", "editor.foreground": "#E6EDF3", "editorLineNumber.foreground": "#6E7681", "editorLineNumber.activeForeground": "#E6EDF3", "editorCursor.foreground": "#E6EDF3", "editor.selectionBackground": "#264F78", "editor.lineHighlightBackground": "#161B22", "editorIndentGuide.background": "#30363D" }
+        },
+        "kodelith-solarized-dark": {
+          base: "vs-dark", inherit: true,
+          rules: [{ token: "comment", foreground: "586E75", fontStyle: "italic" }, { token: "keyword", foreground: "859900" }, { token: "string", foreground: "2AA198" }, { token: "number", foreground: "D33682" }, { token: "type", foreground: "B58900" }, { token: "function", foreground: "268BD2" }],
+          colors: { "editor.background": "#002B36", "editor.foreground": "#839496", "editorLineNumber.foreground": "#586E75", "editorLineNumber.activeForeground": "#93A1A1", "editorCursor.foreground": "#93A1A1", "editor.selectionBackground": "#073642", "editor.lineHighlightBackground": "#073642", "editorIndentGuide.background": "#16434D" }
+        },
+        "kodelith-high-contrast": {
+          base: "hc-black", inherit: true,
+          rules: [{ token: "comment", foreground: "7CCB7C", fontStyle: "italic" }, { token: "keyword", foreground: "FFFF00" }, { token: "string", foreground: "00FFFF" }, { token: "number", foreground: "FFB000" }],
+          colors: { "editor.background": "#000000", "editor.foreground": "#FFFFFF", "editorLineNumber.foreground": "#FFFFFF", "editorLineNumber.activeForeground": "#FFFF00", "editorCursor.foreground": "#FFFFFF", "editor.selectionBackground": "#264F78", "editor.lineHighlightBackground": "#202020", "editorIndentGuide.background": "#666666" }
+        }
+      };
+      Object.entries(themeDefinitions).forEach(([name, definition]) => monaco.editor.defineTheme(name, definition));
+      const requestedTheme = (() => {
+        try { return localStorage.getItem("kodelith-editor-theme"); } catch { return null; }
+      })();
+      this.currentTheme = themeDefinitions[requestedTheme] ? requestedTheme : (document.body.classList.contains("dark-theme") ? "kodelith-dark" : "kodelith-light");
+      monaco.editor.setTheme(this.currentTheme);
 
       this.editor = monaco.editor.create(this.host, {
         value: textarea.value || "",
@@ -189,9 +222,18 @@
         this.editor.updateOptions({ wordWrap: value ? "on" : "off" });
       }
     }
+    setTheme(name) {
+      const allowed = ["kodelith-light", "kodelith-dark", "kodelith-monokai", "kodelith-dracula", "kodelith-github-dark", "kodelith-solarized-dark", "kodelith-high-contrast"];
+      if (!allowed.includes(name)) return false;
+      this.currentTheme = name;
+      monaco.editor.setTheme(name);
+      try { localStorage.setItem("kodelith-editor-theme", name); } catch {}
+      return true;
+    }
+    getTheme() { return this.currentTheme; }
     undo() { this.editor.trigger("kodelith", "undo", null); }
     redo() { this.editor.trigger("kodelith", "redo", null); }
-    refresh() { this.editor.layout(); monaco.editor.setTheme(document.body.classList.contains("dark-theme") ? "kodelith-dark" : "kodelith-light"); }
+    refresh() { this.editor.layout(); monaco.editor.setTheme(this.currentTheme); }
     coordsChar(coords) {
       const target = this.editor.getTargetAtClientPoint(coords.left, coords.top);
       const position = target && target.position ? target.position : this.editor.getPosition();

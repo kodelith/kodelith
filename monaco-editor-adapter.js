@@ -175,7 +175,7 @@
         const position = this.editor.getPosition();
         const line = model.getLineContent(position.lineNumber);
         const before = line.slice(0, position.column - 1);
-        const match = before.match(/(?:^|\s)([A-Za-z][\w:-]*)?((?:[.#][\w-]+)*)(?:\\*(\\d+))?$/);
+        const match = before.match(/(?:^|\s)([A-Za-z][\w:-]*)?((?:[.#][\w-]+)*)(?:\*(\d+))?$/);
         if (!match || (!match[2] && !match[3])) return;
         const abbreviation = match[0].trim();
         if (!abbreviation) return;

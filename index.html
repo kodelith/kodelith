@@ -4585,21 +4585,32 @@ async function sendAiMessage(event) {
         else status.textContent="No automatic sign-out is scheduled for this device.";
       }
       async function performScheduledSignOut(userId){
-        if(!cloudUser||cloudUser.id!==userId||!supabaseClient)return;
+        if(!userId||!supabaseClient)return;
+        const isActive=cloudUser?.id===userId;
         try{
           localStorage.removeItem(scheduledSignOutKey(userId));
-          const {error}=await supabaseClient.auth.signOut({scope:"local"});if(error)throw error;
+          if(isActive){const {error}=await supabaseClient.auth.signOut({scope:"local"});if(error)throw error;}
           localStorage.setItem(ACCOUNT_SESSIONS_KEY,JSON.stringify(readSavedAccounts().filter(item=>item.user_id!==userId)));
-          handleSignedOut();showToast("Scheduled sign out completed.");
+          if(isActive)handleSignedOut();
+          showToast("Scheduled sign out completed for this device.");
+          startScheduledSignOut();
         }catch(error){console.error("Scheduled sign out failed:",error);showToast("Automatic sign out could not finish. Please sign out manually.");}
       }
       function startScheduledSignOut(){
         if(scheduledSignOutTimer)clearTimeout(scheduledSignOutTimer);scheduledSignOutTimer=0;
-        if(!cloudUser?.id)return;
-        const saved=readScheduledSignOut(cloudUser.id);if(!saved)return;
-        const remaining=saved.deadline-Date.now();
-        if(remaining<=0){void performScheduledSignOut(cloudUser.id);return;}
-        scheduledSignOutTimer=setTimeout(()=>void performScheduledSignOut(cloudUser.id),remaining);
+        let next=null;
+        try{
+          for(let i=0;i<localStorage.length;i++){
+            const key=localStorage.key(i);
+            if(!key||!key.startsWith(SIGNOUT_SCHEDULE_PREFIX))continue;
+            const value=JSON.parse(localStorage.getItem(key)||"null");
+            if(value&&typeof value.userId==="string"&&Number.isFinite(value.deadline)&&(!next||value.deadline<next.deadline))next=value;
+          }
+        }catch(error){console.warn("Could not read scheduled sign-out settings:",error);}
+        if(!next)return;
+        const remaining=next.deadline-Date.now();
+        if(remaining<=0){void performScheduledSignOut(next.userId);return;}
+        scheduledSignOutTimer=setTimeout(()=>void performScheduledSignOut(next.userId),remaining);
         renderScheduledSignOutStatus();
       }
       function scheduleDeviceSignOut(){

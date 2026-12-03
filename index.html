@@ -4811,45 +4811,7 @@ async function sendAiMessage(event) {
         const js=typeof files["script.js"]==="string"?files["script.js"]:"";
         html=html.replace(/<link\b(?=[^>]*\bhref\s*=\s*["']style\.css["'])[^>]*>/gi,"");
         html=html.replace(/<script\b(?=[^>]*\bsrc\s*=\s*["']script\.js["'])[^>]*>\s*<\/script\s*>/gi,"");
-        const styleTag=css?"<style>"+css+"
-/* Compact editor file tabs: these are the filename boxes directly above the code. */
-.editor-top .tabs > .tab {
-  box-sizing: border-box !important;
-  flex: 0 0 96px !important;
-  width: 96px !important;
-  min-width: 96px !important;
-  max-width: 96px !important;
-  height: 30px !important;
-  min-height: 30px !important;
-  padding: 0 5px !important;
-  gap: 4px !important;
-  font-size: 10px !important;
-}
-.editor-top .tabs > .tab:hover,
-.editor-top .tabs > .tab:focus-visible,
-.editor-top .tabs > .tab:focus-within {
-  flex-basis: 96px !important;
-  width: 96px !important;
-}
-.editor-top .tabs > .tab .tab-name {
-  min-width: 0 !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  white-space: nowrap !important;
-}
-.editor-top .tabs > .tab .file-icon,
-.editor-top .tabs > .tab .file-type-icon {
-  width: 13px !important;
-  height: 13px !important;
-  flex: 0 0 13px !important;
-}
-.editor-top .tabs > .tab .tab-close {
-  width: 15px !important;
-  height: 15px !important;
-  flex: 0 0 15px !important;
-  font-size: 12px !important;
-}
-</style>":"";
+        const styleTag=css?"<style>"+css+"</style>":"";
         const scriptTag=js?"<script>"+js.replace(/<\/script/gi,"<\\/script")+"<" + "/script>":"";
         if(/<\/head\s*>/i.test(html))html=html.replace(/<\/head\s*>/i,styleTag+"</head>");
         else html=styleTag+html;

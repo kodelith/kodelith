@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, shell } = require("electron");
 const { autoUpdater } = require("electron-updater");
 
 let mainWindow;
+let updateReady = false;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -31,7 +32,7 @@ app.whenReady().then(() => {
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.on("update-available", () => mainWindow?.webContents.send("kodelith:update-status", "Downloading update…"));
   autoUpdater.on("update-not-available", () => mainWindow?.webContents.send("kodelith:update-status", "You're up to date"));
-  autoUpdater.on("update-downloaded", () => mainWindow?.webContents.send("kodelith:update-status", "Update ready — restart Kodelith to install"));
+  autoUpdater.on("update-downloaded", () => { updateReady = true; mainWindow?.webContents.send("kodelith:update-status", "Update ready — click Update again to restart"); });
   autoUpdater.on("error", error => {
     console.error("Kodelith updater:", error);
     mainWindow?.webContents.send("kodelith:update-status", "Update check failed");
@@ -47,7 +48,7 @@ app.whenReady().then(() => {
     }
   });
   ipcMain.handle("kodelith:install-update", () => {
-    if (autoUpdater.isUpdaterActive()) autoUpdater.quitAndInstall();
+    if (updateReady) autoUpdater.quitAndInstall();
   });
 
   createWindow();

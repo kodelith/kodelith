@@ -88,7 +88,6 @@
         formatOnPaste: false,
         suggestOnTriggerCharacters: true,
         quickSuggestions: { other: true, comments: false, strings: true },
-        suggestOnTriggerCharacters: true,
         acceptSuggestionOnEnter: "on",
         tabCompletion: "on",
         snippetSuggestions: "top",
@@ -176,23 +175,23 @@
         const position = this.editor.getPosition();
         const line = model.getLineContent(position.lineNumber);
         const before = line.slice(0, position.column - 1);
-        const match = before.match(/(?:^|\\s)([A-Za-z][\\w:-]*)?((?:[.#][\\w-]+)*)(?:\\*(\\d+))?$/);
+        const match = before.match(/(?:^|\s)([A-Za-z][\w:-]*)?((?:[.#][\w-]+)*)(?:\\*(\\d+))?$/);
         if (!match || (!match[2] && !match[3])) return;
         const abbreviation = match[0].trim();
         if (!abbreviation) return;
         const tag = match[1] || "div";
         const selectors = match[2] || "";
         const count = Math.max(1, Math.min(50, Number(match[3] || 1)));
-        const id = (selectors.match(/#([\\w-]+)/) || [])[1];
-        const classes = [...selectors.matchAll(/\\.([\\w-]+)/g)].map(item => item[1]);
+        const id = (selectors.match(/#([\w-]+)/) || [])[1];
+        const classes = [...selectors.matchAll(/\.([\w-]+)/g)].map(item => item[1]);
         const attributes = (id ? ` id="${id}"` : "") + (classes.length ? ` class="${classes.join(" ")}"` : "");
-        const indent = (line.match(/^\\s*/) || [""])[0];
-        const block = `<${tag}${attributes}>\\n${indent}  \\n${indent}</${tag}>`;
-        const expanded = Array.from({ length: count }, () => block).join("\\n" + indent);
+        const indent = (line.match(/^\s*/) || [""])[0];
+        const block = `<${tag}${attributes}>\n${indent}  \n${indent}</${tag}>`;
+        const expanded = Array.from({ length: count }, () => block).join("\n" + indent);
         const startColumn = position.column - abbreviation.length;
         const range = new monaco.Range(position.lineNumber, startColumn, position.lineNumber, position.column);
         this.editor.executeEdits("kodelith-emmet", [{ range, text: expanded, forceMoveMarkers: true }]);
-        const firstInnerOffset = expanded.indexOf("\\n") + 1 + indent.length + 2;
+        const firstInnerOffset = expanded.indexOf("\n") + 1 + indent.length + 2;
         const newPosition = model.getPositionAt(model.getOffsetAt({ lineNumber: position.lineNumber, column: startColumn }) + firstInnerOffset);
         this.editor.setPosition(newPosition);
         this.editor.focus();

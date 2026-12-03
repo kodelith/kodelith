@@ -5,6 +5,11 @@ self.addEventListener("install", event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     await cache.add(new Request(new URL("./", self.registration.scope), { cache: "reload" }));
+    const assets = await caches.open(STATIC_CACHE);
+    await assets.addAll([
+      new URL("./manifest.webmanifest", self.registration.scope),
+      new URL("./icon.svg", self.registration.scope)
+    ]);
     await self.skipWaiting();
   })());
 });

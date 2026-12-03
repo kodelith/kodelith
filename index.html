@@ -585,6 +585,14 @@
     .admin-reset-pin-notice small{color:var(--muted);font-size:10px}
     .schedule-signout-controls label{display:grid;gap:6px;color:var(--muted);font-size:11px}
     .schedule-signout-controls input[type="time"]{min-width:145px;min-height:36px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--panel-raised);color:var(--text);font:inherit}
+    /* Keep global dialogs above editor chrome and give nested dialogs a predictable order. */
+    .main-area:not(.preview-hidden) > .editor-top { z-index: 10; }
+    .modal-backdrop { z-index: 1200; }
+    .chat-backdrop, #chatBackdrop { z-index: 1300 !important; }
+    #friendPreviewBackdrop { z-index: 1400 !important; }
+    .confirm-dialog-backdrop { z-index: 1500 !important; }
+    .toast { z-index: 1600; }
+    .modal-backdrop > .modal { position: relative; }
 </style>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/lib/codemirror.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/theme/eclipse.css">
@@ -2674,28 +2682,58 @@ button.addEventListener("click", () => {
         }
       }
 
-            function handleSignedOut() {
+      function handleSignedOut() {
+        // Preserve this account's recovery copy, but never leave its workspace visible to the next user.
+        const previousUserId = cloudUser?.id || "";
+        if (previousUserId) {
+          writeCloudCache(previousUserId, state);
+          void writeDeviceBackup("cloud:" + previousUserId, state);
+        }
+
         stopFriendsPresence();
+        if (chatRefreshTimer) { clearInterval(chatRefreshTimer); chatRefreshTimer = null; }
+        chatReturnToFriends = false;
+        activeChatPeer = null;
         friendRequestRows = [];
         cloudUser = null;
-        const unreadDot=document.getElementById("friendsUnreadDot");if(unreadDot)unreadDot.hidden=true;
+        const unreadDot = document.getElementById("friendsUnreadDot");
+        if (unreadDot) unreadDot.hidden = true;
         cloudReady = false;
         loadedCloudUserId = "";
         cloudProjectIds = new Set();
+
+        // Remove transient account-specific UI and preview content immediately.
+        for (const id of ["friendsBackdrop","chatBackdrop","friendPreviewBackdrop","profileBackdrop","profileEditBackdrop","settingsBackdrop","accountBackdrop","adminBackdrop","authBackdrop"]) {
+          const layer = document.getElementById(id);
+          if (layer) layer.hidden = true;
+        }
+        const friendFrame = document.getElementById("friendPreviewFrame");
+        if (friendFrame) friendFrame.srcdoc = "";
+
         elements.accountButton.textContent = readSavedAccounts().length ? "Accounts" : "Sign in";
         elements.accountButton.title = "Manage accounts, add another account, or sign in.";
         elements.profileButton.hidden = true;
-        adminAccess=false;document.getElementById("adminActivity").hidden=true;document.getElementById("adminBackdrop").hidden=true;
+        adminAccess = false;
+        document.getElementById("adminActivity").hidden = true;
         profileRecord = null;
-        let savedTheme="light";try{savedTheme=localStorage.getItem("orbit-theme")||"light";}catch{}
+        let savedTheme = "light";
+        try { savedTheme = localStorage.getItem("orbit-theme") || "light"; } catch {}
         setOrbitTheme(savedTheme);
-        themeToggle.title="Switch color theme";
-        acceptedFriendProfilesById=new Map();onlinePresenceById=new Map();renderPinnedFriendShortcut();
+        themeToggle.title = "Switch color theme";
+        acceptedFriendProfilesById = new Map();
+        onlinePresenceById = new Map();
+        renderPinnedFriendShortcut();
         elements.storageCopy.textContent = "Sign in to save your projects to your account and open them on another device.";
         elements.saveLabel.textContent = "Saved locally";
         elements.saveDot.style.background = "var(--green)";
         elements.saveDot.title = "Saved in this browser";
-        state = loadState();
+
+        // The generic device workspace is deliberately empty after sign-out.
+        // Per-account cloud caches/backups above remain untouched for the next sign-in.
+        state = { activeProject: "", projects: {} };
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+        catch (error) { console.warn("Could not clear the signed-out workspace:", error); }
+        void writeDeviceBackup("workspace", state);
         render();
       }
 

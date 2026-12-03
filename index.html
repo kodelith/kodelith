@@ -2924,10 +2924,35 @@ button.addEventListener("click", () => {
         if (error) {
           console.error("Could not restore the Kodelith sign-in:", error);
           showToast("Couldn't check your sign-in. Please refresh and try again.");
-        } else if (data.session) {
-          saveAccountSession(data.session);
-          await loadCloudWorkspace(data.session);
-        } else { elements.accountButton.textContent = readSavedAccounts().length ? "Accounts" : "Sign in"; }
+        } else {
+          let activeSession = data.session || null;
+          // Supabase's primary browser session can be missing while Kodelith's
+          // account switcher still has a refreshable session saved on this device.
+          // Restore that account before showing an empty signed-out workspace.
+          if (!activeSession) {
+            for (const savedAccount of readSavedAccounts()) {
+              try {
+                const restored = await supabaseClient.auth.setSession({
+                  access_token: savedAccount.access_token,
+                  refresh_token: savedAccount.refresh_token
+                });
+                if (!restored.error && restored.data && restored.data.session) {
+                  activeSession = restored.data.session;
+                  break;
+                }
+                console.warn("A saved Kodelith account could not be restored:", restored.error);
+              } catch (restoreError) {
+                console.warn("A saved Kodelith account could not be restored:", restoreError);
+              }
+            }
+          }
+          if (activeSession) {
+            saveAccountSession(activeSession);
+            await loadCloudWorkspace(activeSession);
+          } else {
+            elements.accountButton.textContent = readSavedAccounts().length ? "Accounts" : "Sign in";
+          }
+        }
         supabaseClient.auth.onAuthStateChange((event, session) => {
           if (session) {
             saveAccountSession(session);

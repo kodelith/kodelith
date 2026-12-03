@@ -1544,6 +1544,18 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
     .ai-panel:not([hidden]){animation:none}
   }
 </style>
+  <style id="kodelith-overlay-and-preview-fix">
+    /* Keep every app overlay above editor tabs and chrome; nested dialogs get higher layers. */
+    .modal-backdrop{position:fixed!important;inset:0!important;z-index:12000!important;isolation:isolate}
+    #friendsBackdrop,#profileBackdrop,#profileEditBackdrop,#settingsBackdrop,#accountBackdrop,#adminBackdrop,#feedbackBackdrop,#authBackdrop,#deployBackdrop{z-index:12000!important}
+    #chatBackdrop{z-index:12100!important}
+    #friendPreviewBackdrop{z-index:12200!important}
+    .command-backdrop,.diagnostics-backdrop{z-index:12300!important}
+    #confirmDialogBackdrop{z-index:12400!important}
+    .toast{z-index:12500!important}
+    .ai-panel{z-index:11900!important}
+    #previewZoomFit.active{background:var(--accent)!important;border-color:var(--accent)!important;color:#fff!important;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 20%,transparent)}
+  </style>
 </head>
 <body>
   <div class="app">
@@ -6253,16 +6265,18 @@ async function sendAiMessage(event) {
       let previewZoom=Math.max(.25,Math.min(1.5,Number(savedPreviewLayout.zoom)||1));
       const savePreviewLayout=()=>{savedPreviewLayout={...savedPreviewLayout,zoom:previewZoom,device:elements.previewDevice.value};try{localStorage.setItem(previewLayoutStorageKey,JSON.stringify(savedPreviewLayout));}catch(error){}};
       const applyPreviewZoom=()=>{const selected=elements.previewDevice.value;const responsive=selected==="responsive";const [w,h]=(responsive?"0x0":selected).split("x").map(Number);const naturalWidth=w||390,naturalHeight=h||844;elements.preview.style.width=responsive?"100%":naturalWidth+"px";elements.preview.style.maxWidth=responsive?"100%":"none";elements.preview.style.height=responsive?"100%":naturalHeight+"px";elements.preview.style.transformOrigin="top left";elements.preview.style.transform=`scale(${previewZoom})`;elements.preview.style.marginRight=responsive?"0":(naturalWidth*(previewZoom-1))+"px";elements.preview.style.marginBottom=responsive?"0":(naturalHeight*(previewZoom-1))+"px";zoomInput.disabled=false;document.getElementById("previewZoomOut").disabled=false;document.getElementById("previewZoomIn").disabled=false;document.getElementById("previewZoomFit").disabled=responsive;zoomInput.value=String(Math.round(previewZoom*100));zoomValue.textContent=Math.round(previewZoom*100)+"%";elements.previewDimensions.textContent=responsive?`Responsive preview · ${Math.round(previewZoom*100)}% zoom · scroll inside the website`:`Preview viewport: ${naturalWidth} × ${naturalHeight} px · ${Math.round(previewZoom*100)}% zoom`;};
+      const fitButton=document.getElementById("previewZoomFit");
       const updatePreviewDimensions=()=>{applyPreviewZoom();};
-      const setPreviewZoom=value=>{previewZoom=Math.max(.25,Math.min(1.5,Number(value)||1));applyPreviewZoom();savePreviewLayout();};
+      const setPreviewZoom=value=>{fitButton.classList.remove("active");previewZoom=Math.max(.25,Math.min(1.5,Number(value)||1));applyPreviewZoom();savePreviewLayout();};
+      const fitPreviewToContainer=()=>{const selected=elements.previewDevice.value;const [w,h]=(selected==="responsive"?"0x0":selected).split("x").map(Number);const wrap=document.querySelector(".preview-frame-wrap");const availableW=Math.max(100,wrap.clientWidth-30),availableH=Math.max(100,wrap.clientHeight-35);previewZoom=Math.max(.25,Math.min(1,availableW/(w||wrap.clientWidth||390),availableH/(h||wrap.clientHeight||844)));applyPreviewZoom();fitButton.classList.add("active");savePreviewLayout();};
       if(savedPreviewLayout.device && Array.from(elements.previewDevice.options).some(option=>option.value===savedPreviewLayout.device))elements.previewDevice.value=savedPreviewLayout.device;
       elements.previewDevice.addEventListener("change",()=>{applyPreviewZoom();savePreviewLayout();});
       zoomInput.addEventListener("input",()=>setPreviewZoom(Number(zoomInput.value)/100));
       document.getElementById("previewZoomOut").addEventListener("click",()=>setPreviewZoom(previewZoom-.1));
       document.getElementById("previewZoomIn").addEventListener("click",()=>setPreviewZoom(previewZoom+.1));
-      document.getElementById("previewZoomFit").addEventListener("click",()=>{const selected=elements.previewDevice.value;const [w,h]=selected.split("x").map(Number);const wrap=document.querySelector(".preview-frame-wrap");const availableW=Math.max(100,wrap.clientWidth-30),availableH=Math.max(100,wrap.clientHeight-35);setPreviewZoom(Math.min(1,availableW/(w||390),availableH/(h||844)));});
-      if(window.ResizeObserver)new ResizeObserver(updatePreviewDimensions).observe(document.querySelector(".preview-frame-wrap"));
-      window.addEventListener("resize",updatePreviewDimensions);
+      fitButton.addEventListener("click",fitPreviewToContainer);
+      if(window.ResizeObserver)new ResizeObserver(()=>fitButton.classList.contains("active")?fitPreviewToContainer():updatePreviewDimensions()).observe(document.querySelector(".preview-frame-wrap"));
+      window.addEventListener("resize",()=>fitButton.classList.contains("active")?fitPreviewToContainer():updatePreviewDimensions());
       const bottomSplitter=document.getElementById("previewBottomSplitter");let bottomDrag=null;
       const setMobilePreviewSplit=clientY=>{const area=bottomSplitter.closest(".main-area");const rect=area.getBoundingClientRect();const terminal=area.querySelector(".terminal-panel");const terminalHeight=terminal&&!terminal.hidden?terminal.getBoundingClientRect().height:0;const available=Math.max(320,rect.height-44-7-terminalHeight);const editorHeight=Math.max(140,Math.min(available-180,clientY-rect.top-44));const previewHeight=Math.max(180,available-editorHeight);area.querySelector(".editor-surface").style.flex=`0 0 ${editorHeight}px`;area.querySelector(".preview-area").style.flex=`1 1 ${previewHeight}px`;bottomSplitter.setAttribute("aria-valuenow",String(Math.round(previewHeight/available*100)));requestAnimationFrame(updatePreviewDimensions);};
       bottomSplitter.addEventListener("pointerdown",event=>{bottomDrag=event.pointerId;bottomSplitter.classList.add("dragging");bottomSplitter.setPointerCapture(event.pointerId);setMobilePreviewSplit(event.clientY);});
@@ -6272,8 +6286,7 @@ async function sendAiMessage(event) {
       const deviceStorageKey="orbit-preview-devices-v1";
        const loadSavedPreviewDevices=()=>{let saved=[];try{saved=JSON.parse(localStorage.getItem(deviceStorageKey)||"[]");if(!Array.isArray(saved))saved=[];}catch(error){}const size=Math.max(200,Math.min(3000,window.innerWidth))+"x"+Math.max(200,Math.min(3000,window.innerHeight));saved=saved.filter(d=>String(d.name||"").toLowerCase()!=="this device");saved.unshift({name:"This device",size});try{localStorage.setItem(deviceStorageKey,JSON.stringify(saved));}catch(error){}saved.forEach(d=>{if(!d||typeof d.name!=="string"||!/^\d{2,4}x\d{2,4}$/.test(d.size||""))return;const option=document.createElement("option");option.value=d.size;option.textContent=d.name+" · "+d.size.replace("x"," × ")+" px";option.dataset.savedDevice="true";elements.previewDevice.insertBefore(option,elements.previewDevice.querySelector('[value="add-device"]'));});const thisDevice=saved.find(d=>String(d.name||"").toLowerCase()==="this device");const preferred=thisDevice&&Array.from(elements.previewDevice.options).some(option=>option.value===thisDevice.size)?thisDevice.size:(savedPreviewLayout.device&&Array.from(elements.previewDevice.options).some(option=>option.value===savedPreviewLayout.device)?savedPreviewLayout.device:"responsive");elements.previewDevice.value=preferred;};
        loadSavedPreviewDevices();
-       const fitPreviewToContainer=()=>{const selected=elements.previewDevice.value;const [w,h]=(selected==="responsive"?"0x0":selected).split("x").map(Number);const wrap=document.querySelector(".preview-frame-wrap");const availableW=Math.max(100,wrap.clientWidth-30),availableH=Math.max(100,wrap.clientHeight-35);setPreviewZoom(Math.min(1,availableW/(w||wrap.clientWidth||390),availableH/(h||wrap.clientHeight||844)));};
-       fitPreviewToContainer();
+       requestAnimationFrame(()=>requestAnimationFrame(fitPreviewToContainer));
        elements.previewDevice.addEventListener("change", () => {
         if(elements.previewDevice.value==="add-device"){
           const formMarkup='<div class="device-size-form" style="display:grid;gap:12px;min-width:280px"><label style="display:grid;gap:5px;font-size:13px">Device name<input id="orbitDeviceName" type="text" maxlength="32" placeholder="My Laptop" style="padding:9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text)"></label><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label style="display:grid;gap:5px;font-size:13px">Width (px)<input id="orbitDeviceWidth" type="number" min="200" max="3000" step="1" value="1280" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text)"></label><label style="display:grid;gap:5px;font-size:13px">Height (px)<input id="orbitDeviceHeight" type="number" min="200" max="3000" step="1" value="800" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--text)"></label></div><div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" id="orbitDeviceCancel" class="secondary-button">Cancel</button><button type="button" id="orbitDeviceSave" class="primary-button">Save device</button></div></div>';

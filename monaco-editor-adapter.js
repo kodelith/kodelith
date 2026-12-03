@@ -88,6 +88,27 @@
       this.handlers.get(name).add(listener);
     }
     getWrapperElement() { return this.host; }
+    get value() { return this.getValue(); }
+    set value(value) { this.setValue(value); }
+    get selectionStart() { return this.indexFromPos(this.getCursor("from")); }
+    get selectionEnd() { return this.indexFromPos(this.getCursor("to")); }
+    get scrollTop() { return this.editor.getScrollTop(); }
+    set scrollTop(value) { this.editor.setScrollTop(Number(value) || 0); }
+    get scrollLeft() { return this.editor.getScrollLeft(); }
+    set scrollLeft(value) { this.editor.setScrollLeft(Number(value) || 0); }
+    get clientHeight() { return this.host.clientHeight; }
+    get hidden() { return this.host.hidden; }
+    set hidden(value) { this.host.hidden = Boolean(value); }
+    get dataset() { return this.textarea.dataset; }
+    closest(selector) { return this.textarea.closest(selector); }
+    setSelectionRange(start, end) { this.setSelection(this.posFromIndex(start), this.posFromIndex(end)); }
+    setRangeText(text, start, end, selectionMode) {
+      this.replaceRange(text, this.posFromIndex(start), this.posFromIndex(end));
+      if (selectionMode === "end") {
+        const cursor = this.posFromIndex(start + String(text).length);
+        this.setCursor(cursor);
+      }
+    }
     getValue() { return this.editor.getValue(); }
     setValue(value) {
       this.suppressChanges = true;
@@ -173,7 +194,7 @@
       const rect = this.host.getBoundingClientRect();
       if (!visible) return { left: rect.left, right: rect.left, top: rect.top, bottom: rect.top + 22 };
       const top = rect.top + visible.top;
-      return { left: rect.left + visible.left, right: rect.left + visible.left, top, bottom: top + visible.height };
+      return { left: rect.left + visible.left + window.scrollX, right: rect.left + visible.left + window.scrollX, top: top + window.scrollY, bottom: top + visible.height + window.scrollY };
     }
     setBookmark(position, options = {}) {
       const widgetElement = options.widget;

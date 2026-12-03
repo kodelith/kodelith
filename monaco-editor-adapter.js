@@ -183,7 +183,7 @@
     }
     undo() { this.editor.trigger("kodelith", "undo", null); }
     redo() { this.editor.trigger("kodelith", "redo", null); }
-    refresh() { this.editor.layout(); }
+    refresh() { this.editor.layout(); monaco.editor.setTheme(document.body.classList.contains("dark-theme") ? "kodelith-dark" : "kodelith-light"); }
     coordsChar(coords) {
       const target = this.editor.getTargetAtClientPoint(coords.left, coords.top);
       const position = target && target.position ? target.position : this.editor.getPosition();

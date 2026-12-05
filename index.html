@@ -2141,6 +2141,8 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
     // Load editor/cloud libraries without letting a slow third-party CDN block HTML parsing.
     // Each request has a deadline; the workspace can still start with the native editor offline.
     (() => {
+      // Reuse one Monaco bootstrap even if this startup block is evaluated twice.
+      if (window.__kodelithMonacoReady) return;
       const loadScript = (src, timeout = 2200) => new Promise(resolve => {
         const script = document.createElement("script");
         script.src = src;
@@ -2164,6 +2166,8 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
 
       const monacoBase = "https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/";
       window.__kodelithMonacoReady = (async () => {
+        // Never request editor.main again after Monaco has already initialized.
+        if (window.monaco && window.monaco.editor) return true;
         if (!await loadScript(monacoBase + "vs/loader.js", 1800)) return false;
         if (!await loadScript("./monaco-editor-adapter.js", 1200)) return false;
         if (!window.require || typeof window.require.config !== "function") return false;

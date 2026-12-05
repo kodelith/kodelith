@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const allowedOrigins = new Set([
+  "https://kodelith.github.io",
   "https://save-codes.github.io",
   "http://localhost:3000",
   "http://127.0.0.1:3000",
@@ -9,7 +10,7 @@ const allowedOrigins = new Set([
 function corsHeaders(origin: string | null): Record<string, string> {
   const allowedOrigin = origin && allowedOrigins.has(origin)
     ? origin
-    : "https://save-codes.github.io";
+    : "https://kodelith.github.io";
   return {
     "Access-Control-Allow-Origin": allowedOrigin,
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",

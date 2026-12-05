@@ -82,7 +82,7 @@
       color: var(--text); cursor: pointer; font-size: 11px; font-weight: 600;
     }
     .top-action.primary { border-color: var(--accent); background: var(--accent); color: white; }
-    .top-action.primary:hover { background: #006bb3; }
+    .top-action.primary:hover { background: var(--accent-strong); }
     .editor-theme-control { height:34px; display:inline-flex; align-items:center; gap:6px; padding:0 8px; border:1px solid var(--line); border-radius:8px; background:var(--panel-raised); color:var(--muted); }
     .editor-theme-label { font-size:10px; white-space:nowrap; }
     .editor-theme-control select { max-width:148px; border:0; outline:0; background:transparent; color:var(--text); font-family:inherit;font-size:10px;font-weight:600; cursor:pointer; }
@@ -105,8 +105,7 @@
     .activity-bottom { flex:1 1 auto; min-height:0; }
     .profile-activity { position:relative; margin-top:4px; border-top:1px solid var(--line); padding-top:7px; width:36px; height:36px; border-radius:50%; overflow:visible; border:2px solid var(--line-strong); padding:0; }
     #friendsActivity { position:relative;display:grid;place-items:center;overflow:hidden; }
-    #friendsActivity img{width:23px;height:23px;max-width:100%;max-height:100%;display:block;object-fit:contain;border-radius:5px;pointer-events:none;}
-    #friendsActivity,#friendsActivity:hover,#friendsActivity:focus,#friendsActivity:focus-visible,#friendsActivity.active { color:var(--muted)!important; border-left-color:transparent!important; background:transparent!important; outline:none!important; box-shadow:none!important; }
+    #friendsActivity svg { width:18px;height:18px;display:block;pointer-events:none; }
     .friends-tabs #friendCount,.friends-tabs #friendRequestCount { display:none!important; }
     .online-friend-button { position:relative; width:36px; height:36px; flex:0 0 36px; padding:2px; display:grid; place-items:center; border:2px solid var(--green); border-radius:50%; background:var(--panel); color:var(--text); }
     .online-friend-button:hover,.online-friend-button:focus,.online-friend-button.active { border-left-color:transparent!important; background:var(--panel)!important; box-shadow:none!important; outline:none!important; }
@@ -122,7 +121,8 @@
     .settings-tab.active { border-color:var(--accent); background:var(--panel-raised); }
     [hidden] { display:none !important; }
     .settings-section[hidden] { display:none; }
-    .settings-row { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; padding:12px 0; border-bottom:1px solid var(--line); }
+    .settings-row { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:12px 0; border-bottom:1px solid var(--line); }
+    .settings-row > button.settings-tab { flex:0 0 auto; min-width:132px; text-align:center; white-space:nowrap; }
     .settings-row strong { display:block; font-size:12px; }
     .settings-row small { display:block; margin-top:4px; color:var(--muted); font-size:11px; line-height:1.5; }
     .bin-list,.account-list { display:grid; gap:8px; max-height:48vh; overflow:auto; }
@@ -298,16 +298,17 @@
     .preview-heading::before { content:""; width:9px; height:9px; flex:0 0 9px; border-radius:50%; background:#e06c75; box-shadow:14px 0 #e5c07b,28px 0 #98c379; margin-right:28px; }
     .preview-url { flex:1; min-width:80px; max-width:520px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:6px 11px; border:1px solid var(--line); border-radius:6px; background:var(--panel-raised); color:var(--muted); font:11px "SFMono-Regular",Consolas,monospace; text-decoration:none; transition:border-color .15s,background .15s; }
     .preview-url:hover,.preview-url:focus-visible { border-color:var(--accent); background:var(--panel-soft); outline:none; }
-    .preview-message { color: var(--muted); font-size: 10px; }
+    .preview-message { color: var(--green); font-size: 10px; font-weight: 600; white-space: nowrap; }
     .preview-frame-wrap { flex:1; min-height:0; min-width:0; padding:12px 14px 14px; display:flex; justify-content:flex-start; align-items:stretch; background:var(--panel-soft); overflow:hidden; position:relative; }
-    .preview-zoom-controls{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:6px;margin:0;padding:6px 8px;border:1px solid #c9cdd2;border-radius:9px;background:rgba(255,255,255,.94);box-shadow:0 2px 10px #0002;z-index:5;color:#222;font:11px system-ui;}
+    .preview-zoom-controls{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:6px;margin:0;padding:6px 8px;border:1px solid var(--line);border-radius:9px;background:color-mix(in srgb,var(--panel-raised) 94%,transparent);box-shadow:0 4px 14px rgba(0,0,0,.18);z-index:5;color:var(--text);font:11px system-ui;}
     .preview-zoom-controls input{width:86px;accent-color:var(--accent);}
-    .preview-zoom-controls button{border:1px solid #d1d5db;border-radius:6px;background:#fff;padding:4px 7px;color:#222;cursor:pointer;font:inherit;}
+    .preview-zoom-controls button{border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:4px 7px;color:var(--text);cursor:pointer;font:inherit;}
+    .preview-zoom-controls button:hover{background:var(--panel-soft);}
     .preview-zoom-controls output{min-width:34px;text-align:center;font-variant-numeric:tabular-nums;}
     .preview-frame { display:block; width:100%; max-width:100%; height:100%; min-height:0; min-width:0; flex:1 1 auto; border:1px solid var(--line); border-radius:5px; background:white; box-shadow:0 8px 24px #00000020; transform-origin:top center; transition:width .18s ease,transform .12s ease; overflow:auto; overscroll-behavior:contain; }
     .preview-bottom-splitter { display:none; height:7px; flex:0 0 7px; cursor:row-resize; touch-action:none; background:var(--line); position:relative; z-index:6; }
     .preview-bottom-splitter:hover,.preview-bottom-splitter.dragging,.preview-bottom-splitter:focus { background:var(--accent); outline:none; }
-    .preview-dimensions { flex:0 0 auto; padding:5px 12px 8px; color:var(--muted); background:#e8e8e8; text-align:center; font:10px "SFMono-Regular",Consolas,monospace; }
+    .preview-dimensions { flex:0 0 auto; padding:5px 12px 8px; border-top:1px solid var(--line); color:var(--muted); background:var(--panel); text-align:center; font:10px "SFMono-Regular",Consolas,monospace; }
     .preview-device { width:104px; height:25px; padding:0 6px; border:1px solid var(--line); border-radius:6px; background:var(--panel-raised); color:var(--text); font-size:10px; }
     .command-backdrop { position:fixed; inset:0; z-index:100; display:flex; justify-content:center; align-items:flex-start; padding: min(15vh,110px) 16px 20px; background:#10182880; backdrop-filter:blur(3px); }
     .command-palette { width:min(560px,100%); max-height:min(560px,75vh); display:flex; flex-direction:column; overflow:hidden; border:1px solid var(--line); border-radius:12px; background:var(--panel-raised); color:var(--text); box-shadow:0 24px 80px #0005; }
@@ -1550,9 +1551,45 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
     #friendPreviewBackdrop{z-index:12200!important}
     .command-backdrop,.diagnostics-backdrop{z-index:12300!important}
     #confirmDialogBackdrop{z-index:12400!important}
-    .toast{z-index:12500!important}
+    .toast{z-index:12500!important;top:66px;right:16px;bottom:auto}
     .ai-panel{z-index:11900!important}
+    .ai-field select{height:36px;line-height:normal;padding:0 10px}
     #previewZoomFit.active{background:var(--accent)!important;border-color:var(--accent)!important;color:#fff!important;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 20%,transparent)}
+    .main-area.terminal-open,.main-area.terminal-open:not(.preview-hidden){grid-template-rows:auto minmax(160px,1fr) 230px!important}
+    .editor-theme-control select{height:28px;line-height:28px;white-space:nowrap}
+    .top-action{white-space:nowrap}
+    @media(min-width:900px) and (max-width:1219px){
+      body.ai-panel-open{--ai-panel-width:min(340px,34vw)}
+      body.ai-panel-open .workspace{margin-right:var(--ai-panel-width)}
+    }
+    @media(max-width:860px){
+      .topbar{gap:6px;padding:0 10px}
+      .topbar .brand-caption{display:none!important}
+      .topbar #exportButton .top-action-label,.topbar #deployButton .top-action-label,.topbar #updateAppButton .top-action-label{display:none}
+      .topbar .editor-theme-label{display:none}
+      .topbar .editor-theme-control{max-width:136px}
+      .topbar .editor-theme-control select{max-width:120px}
+    }
+    @media(max-width:760px){
+      .toast{top:56px;right:12px;left:12px;bottom:auto;max-width:none}
+      .preview-zoom-controls{position:absolute!important;right:8px!important;bottom:8px!important;align-self:flex-end;height:auto;flex:0 0 auto;margin:0!important;padding:4px 6px!important;gap:4px!important}
+      .preview-zoom-controls input{width:58px}
+      .main-area.terminal-open > .terminal-panel{flex:0 0 210px;max-height:40vh;min-height:140px}
+      .topbar .save-state{display:none}
+      .topbar a.top-action[href="./download.html"]{padding:0 8px;font-size:11px}
+    }
+    @media(max-width:650px){
+      .activity-bar{display:flex!important;width:40px;flex:0 0 40px;padding:6px 0}
+      .activity-button{width:40px;height:38px}
+      .workspace.sidebar-collapsed .sidebar{display:none!important}
+      .workspace:not(.sidebar-collapsed) .sidebar{display:flex!important;position:fixed;left:40px;top:48px;bottom:22px;z-index:11000;width:min(76vw,270px);box-shadow:8px 0 28px rgba(0,0,0,.28)}
+      .main-area.terminal-open > .terminal-panel{flex:0 0 190px;max-height:38vh}
+    }
+    @media(max-width:480px){
+      .topbar a.top-action[href="./download.html"]{display:none}
+      .settings-row{flex-direction:column;align-items:stretch;gap:10px}
+      .settings-row > button.settings-tab{width:100%}
+    }
   </style>
 </head>
 <body>
@@ -1603,7 +1640,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
         
         <button class="activity-button" id="feedbackActivity" type="button" title="Send feedback" aria-label="Send feedback"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4.8A2.5 2.5 0 0 1 4 13.5z"/><path d="m7.5 7.5 4.5 3.2 4.5-3.2"/></svg></button>
         <button class="activity-button" id="settingsActivity" type="button" title="Settings" aria-label="Settings">⚙</button>
-        <button class="activity-button" id="friendsActivity" type="button" title="Friends" aria-label="Friends"><img src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRn0CP1G0pZ1X7frtJFKlzWluFoO-uSZS6eLlh7qr7G-A&amp;s=10" alt="" draggable="false"></button>
+        <button class="activity-button" id="friendsActivity" type="button" title="Friends" aria-label="Friends"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></button>
         <button class="activity-button profile-activity" id="profileButton" type="button" title="Your profile" aria-label="Your profile" hidden>◎</button>
       </nav>
 
@@ -1705,7 +1742,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
             <pre class="terminal-output" id="terminalOutput" aria-live="polite">Kodelith browser terminal · type help to see available commands.</pre>
             <div class="terminal-problems" id="terminalProblems" hidden></div>
             <form class="terminal-command-form" id="terminalForm">
-              <label for="terminalInput">orbit $</label>
+              <label for="terminalInput">kodelith $</label>
               <input id="terminalInput" autocomplete="off" spellcheck="false" placeholder="help" aria-label="Terminal command">
             </form>
           </div>
@@ -6447,7 +6484,10 @@ async function sendAiMessage(event) {
         if (Number.isFinite(storedWidth) && storedWidth >= 160 && storedWidth <= 420) savedExplorerWidth = storedWidth;
       } catch (error) { console.warn("Could not read the Explorer width setting:", error); }
       applyExplorerWidth(savedExplorerWidth);
-      try { setExplorerCollapsed(localStorage.getItem(explorerCollapsedStorageKey) === "true"); }
+      try {
+        const storedCollapsed = localStorage.getItem(explorerCollapsedStorageKey);
+        setExplorerCollapsed(storedCollapsed === null ? window.innerWidth <= 650 : storedCollapsed === "true");
+      }
       catch (error) { console.warn("Could not read the Explorer visibility setting:", error); }
       explorerButton.addEventListener("click", () => setExplorerCollapsed(!explorerWorkspace.classList.contains("sidebar-collapsed")));
       let explorerDragPointerId = null;

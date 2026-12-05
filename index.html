@@ -1606,6 +1606,23 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       .settings-row > button.settings-tab{width:100%}
     }
   </style>
+
+  <style id="kodelith-layout-polish-v2">
+    .workspace{min-width:0;min-height:0}
+    .main-area{min-width:0}
+    .editor-top{min-width:0;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--panel)}
+    .tabs{min-width:0;flex:1 1 auto;overflow-x:auto;scrollbar-width:thin}
+    .editor-toolbar{flex:0 1 auto;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:wrap;padding:5px 0}
+    .toolbar-button{min-height:30px;padding:0 9px;border-radius:6px;white-space:nowrap;font-size:11px}
+    .editor-surface,.preview-area{min-width:0}
+    .sidebar{min-width:0}
+    .diagnostics-actions{display:flex;align-items:center;gap:8px}
+    .diagnostics-actions button{min-height:30px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--text);font-size:11px;cursor:pointer}
+    .diagnostics-actions .diagnostics-debug-button{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:color-mix(in srgb,var(--accent) 10%,var(--panel));color:var(--accent);font-weight:650}
+    .diagnostics-actions button:hover{background:var(--hover-bg)}
+    @media(max-width:1050px){.editor-top{align-items:flex-start;flex-direction:column;gap:2px;padding:4px 8px}.tabs{width:100%;flex:0 0 auto;min-height:30px}.editor-toolbar{width:100%;justify-content:flex-start;padding:2px 0 4px}}
+    @media(max-width:650px){.editor-toolbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.toolbar-button{justify-content:center;min-width:0;padding:0 5px;font-size:10px}.diagnostics-backdrop{padding:10px}.diagnostics-panel{max-height:88vh}.diagnostics-head{flex-wrap:wrap}}
+  </style>
 </head>
 <body>
   <div class="app">
@@ -1840,7 +1857,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
 
   <div class="diagnostics-backdrop" id="diagnosticsBackdrop" hidden>
     <section class="diagnostics-panel" role="dialog" aria-modal="true" aria-label="Project diagnostics">
-      <div class="diagnostics-head"><strong>Project diagnostics</strong><button type="button" id="closeDiagnostics" aria-label="Close diagnostics">×</button></div>
+      <div class="diagnostics-head"><strong>Project diagnostics</strong><div class="diagnostics-actions"><button type="button" id="debugProjectButton" class="diagnostics-debug-button">✦ Debug &amp; Fix</button><button type="button" id="closeDiagnostics" aria-label="Close diagnostics">×</button></div></div>
       <div class="diagnostics-summary" id="diagnosticsSummary">Checking project…</div>
       <div class="diagnostics-list" id="diagnosticsList"></div>
     </section>
@@ -1966,8 +1983,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
         <div class="settings-row"><div><strong>Change password</strong><small>Request a one-time PIN from the Operator, then set a new password. PINs expire after 2 minutes.</small></div><button class="settings-tab" id="settingsChangePassword" type="button">Change password</button></div>
         <div class="settings-row"><div><strong>Accounts</strong><small>Add another Kodelith account and switch between saved accounts from the account menu.</small></div><button class="settings-tab" id="settingsManageAccounts" type="button">Manage accounts</button></div>
         <div class="settings-row"><div><strong>Optimized autocomplete</strong><small>When enabled, HTML tags expand to a three-line block with the cursor inside. Press Enter to accept suggestions. Turn off for compact same-line tags.</small></div><label style="display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:12px"><input id="settingsOptimizedAutocomplete" type="checkbox" checked> On</label></div>
-        <div class="settings-row"><div><strong>Install Kodelith app</strong><small>Install Kodelith on this device for an app-like window and quick access. Your account and workspace stay connected to this website.</small><small id="settingsInstallStatus" aria-live="polite">Available on supported browsers. No separate APK is required.</small></div><button class="settings-tab" id="settingsInstallApp" type="button">Install app</button></div>
-      </section>
+        </section>
       <section class="settings-section" id="settingsBinSection" hidden>
         <div class="settings-row"><div><strong>Recently deleted</strong><small>Items are automatically removed after 7 days. Restore puts them back into your workspace.</small></div><button class="settings-tab" id="settingsRefreshBin" type="button">Refresh</button></div>
         <div class="bin-list" id="settingsBinList"><div class="settings-empty">Loading Bin…</div></div>
@@ -3939,36 +3955,52 @@ async function sendAiMessage(event) {
         elements.cursorPosition.textContent = `Ln ${line.length}, Col ${line[line.length - 1].length + 1}`;
       }
 
-      function formatCurrentCode() {
-        const value = elements.editor.value;
-        const kind = fileKind(currentProject().activeFile);
-        const output = [];
-        let depth = 0;
-        if (kind === "html") {
-          const tokens = value.replace(/>\s*</g,">\n<").split("\n").map(line=>line.trim()).filter(Boolean);
-          for (const token of tokens) {
-            if (/^<\//.test(token)) depth = Math.max(0,depth-1);
-            output.push("  ".repeat(depth)+token);
-            if (/^<([A-Za-z][\w:-]*)\b[^>]*>$/.test(token) && !/\/>$/.test(token) && !/^<(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)\b/i.test(token)) depth++;
-          }
-        } else {
-          for (const raw of value.replace(/\r\n?/g,"\n").split("\n")) {
-            const line=raw.trim();
-            if (!line) { if(output.at(-1)!=="") output.push(""); continue; }
-            if (/^[})\]]/.test(line)) depth=Math.max(0,depth-1);
-            output.push("  ".repeat(depth)+line);
-            const opens=(line.match(/[({\[]/g)||[]).length;
-            const closes=(line.match(/[)}\]]/g)||[]).length;
-            depth=Math.max(0,depth+opens-closes);
+      async function formatCurrentCode() {
+        saveEditorValue();
+        const activeFile = currentProject()?.activeFile || "";
+        const language = fileKind(activeFile);
+        const monacoEditor = codeMirror && codeMirror.editor;
+        if (monacoEditor && typeof monacoEditor.getAction === "function") {
+          try {
+            const action = monacoEditor.getAction("editor.action.formatDocument");
+            if (action) {
+              await action.run();
+              saveEditorValue();
+              showToast("Formatted " + (language === "js" ? "JavaScript" : language.toUpperCase()) + " code.");
+              return;
+            }
+          } catch (error) { console.warn("Monaco formatting failed:", error); }
+        }
+        if (codeMirror && typeof codeMirror.getValue === "function" && typeof codeMirror.setValue === "function" && window.CodeMirror) {
+          const mode = language === "html" ? "htmlmixed" : language === "css" ? "css" : language === "js" ? "javascript" : "";
+          if (mode) {
+            const source = codeMirror.getValue();
+            const lines = source.replace(/\r\n?/g, "\n").split("\n");
+            let depth = 0, inBlockComment = false;
+            const formatted = lines.map(raw => {
+              const line = raw.trim();
+              if (!line) return "";
+              if (/^[})\]]/.test(line)) depth = Math.max(0, depth - 1);
+              const result = "  ".repeat(depth) + line;
+              let quote = "", escaped = false, opens = 0, closes = 0;
+              for (let i = 0; i < line.length; i++) {
+                const ch = line[i], next = line[i + 1];
+                if (inBlockComment) { if (ch === "*" && next === "/") { inBlockComment = false; i++; } continue; }
+                if (quote) { if (escaped) escaped = false; else if (ch === "\\") escaped = true; else if (ch === quote) quote = ""; continue; }
+                if (ch === "/" && next === "*") { inBlockComment = true; i++; continue; }
+                if (ch === "/" && next === "/") break;
+                if (ch === "'" || ch === '"' || ch === "`") { quote = ch; continue; }
+                if (ch === "{") opens++; else if (ch === "}") closes++;
+              }
+              depth = Math.max(0, depth + opens - closes);
+              return result;
+            }).join("\n").trimEnd() + "\n";
+            if (formatted !== source) { codeMirror.setValue(formatted); saveEditorValue(); }
+            showToast("Applied safe indentation. Full formatting is provided by Monaco when available.");
+            return;
           }
         }
-        const result=output.join("\n").trimEnd()+"\n";
-        if(result===value){showToast("Code is already formatted.");return;}
-        const cursor=elements.editor.selectionStart;
-        elements.editor.value=result;
-        elements.editor.setSelectionRange(Math.min(cursor,result.length),Math.min(cursor,result.length));
-        saveEditorValue();
-        showToast("Code formatted.");
+        showToast("A formatter is not available for this file type.");
       }
 
       function friendlyAuthError(error) {
@@ -4249,6 +4281,96 @@ async function sendAiMessage(event) {
         }
         if (showDialog) elements.diagnosticsBackdrop.hidden = false;
         return issues;
+      }
+
+      function buildSafeDebugFixes() {
+        saveEditorValue();
+        const project = currentProject();
+        if (!project) return [];
+        const fixes = [];
+        const voidTags = new Set(["area","base","br","col","embed","hr","img","input","link","meta","param","source","track","wbr"]);
+        for (const [file, original] of Object.entries(project.files)) {
+          const lower = file.toLowerCase();
+          let updated = String(original || "");
+          if (/\.html?$/.test(lower)) {
+            const stack = [];
+            const tagPattern = /<!--[\s\S]*?-->|<![^>]*>|<\/?([a-z][\w:-]*)\b[^>]*>/gi;
+            let match;
+            while ((match = tagPattern.exec(updated))) {
+              const token = match[0];
+              if (token.startsWith("<!--") || token.startsWith("<!")) continue;
+              const name = (match[1] || "").toLowerCase();
+              if (!name || voidTags.has(name) || /\/\s*>$/.test(token)) continue;
+              if (/^<\//.test(token)) {
+                const at = stack.map(item => item.name).lastIndexOf(name);
+                if (at >= 0) stack.splice(at);
+              } else {
+                if (name === "script" || name === "style") {
+                  const closePattern = new RegExp("<\\/" + name + "\\s*>", "ig");
+                  closePattern.lastIndex = tagPattern.lastIndex;
+                  const close = closePattern.exec(updated);
+                  if (close) { tagPattern.lastIndex = closePattern.lastIndex; continue; }
+                }
+                stack.push({name});
+              }
+            }
+            if (stack.length) {
+              const closers = stack.slice().reverse().map(item => "</" + item.name + ">");
+              updated = updated.replace(/\s*$/, "") + "\n" + closers.join("\n") + "\n";
+              fixes.push({file,kind:"missing HTML closing tags",count:closers.length,content:updated});
+            }
+          } else if (/\.css$/i.test(lower)) {
+            const lines = updated.split("\n");
+            let depth = 0, changed = 0;
+            for (let i = 0; i < lines.length; i++) {
+              const line = lines[i], trimmed = line.trim();
+              if (depth > 0 && trimmed && !trimmed.startsWith("/*") && !trimmed.startsWith("*") &&
+                  !/[;{}]\s*(?:\/\*.*\*\/)?\s*$/.test(trimmed) &&
+                  /^--?[\w-]+\s*:\s*.+$/.test(trimmed) && !trimmed.endsWith(",")) {
+                lines[i] = line.replace(/\s*$/, "") + ";"; changed++;
+              }
+              const opens = (trimmed.match(/{/g) || []).length;
+              const closes = (trimmed.match(/}/g) || []).length;
+              depth = Math.max(0, depth + opens - closes);
+            }
+            if (changed) fixes.push({file,kind:"CSS declaration semicolons",count:changed,content:lines.join("\n")});
+          } else if (/\.m?js$/i.test(lower)) {
+            const lines = updated.split("\n");
+            let changed = 0;
+            for (let i = 0; i < lines.length; i++) {
+              const line = lines[i], trimmed = line.trim();
+              if (!trimmed || /[;{}:,]\s*$/.test(trimmed) || /^\/\//.test(trimmed) ||
+                  /^(?:if|else|for|while|switch|catch|try|finally|function|class|export|import)\b/.test(trimmed) ||
+                  /=>\s*[{]$/.test(trimmed) || /^\s*[})\]]/.test(line)) continue;
+              const simpleStatement = /^(?:const|let|var)\s+[\w$]+\s*=\s*.+$/.test(trimmed) ||
+                /^(?:return|throw)\s+.+$/.test(trimmed) ||
+                /^(?:console\.(?:log|warn|error|info)|alert|confirm|prompt)\s*\(.*\)\s*$/.test(trimmed) ||
+                /^[\w$.[\]]+\s*=\s*(?!=).+$/.test(trimmed);
+              if (simpleStatement && !/\b(?:for|while)\s*\(/.test(trimmed)) { lines[i] = line.replace(/\s*$/, "") + ";"; changed++; }
+            }
+            if (changed) fixes.push({file,kind:"JavaScript statement semicolons",count:changed,content:lines.join("\n")});
+          }
+        }
+        return fixes;
+      }
+
+      function runDebugFixes() {
+        const fixes = buildSafeDebugFixes();
+        if (!fixes.length) { showToast("Debug found no safe automatic fixes to propose."); return; }
+        const summary = fixes.map(fix => fix.file + ": " + fix.count + " " + fix.kind).join("\n");
+        const approved = window.confirm("Kodelith Debug found these suggested changes:\n\n" + summary +
+          "\n\nApply all listed fixes? Your files will be saved only if you approve.");
+        if (!approved) { showToast("No changes applied."); return; }
+        const project = currentProject();
+        for (const fix of fixes) project.files[fix.file] = fix.content;
+        if (project.activeFile && Object.hasOwn(project.files, project.activeFile)) {
+          elements.editor.value = project.files[project.activeFile];
+          saveEditorValue();
+        }
+        saveState();
+        render();
+        runProjectChecks(false);
+        showToast("Applied " + fixes.length + " approved debug fix group(s).");
       }
 
       function closeDiagnostics() {
@@ -6394,6 +6516,7 @@ async function sendAiMessage(event) {
         updatePreviewDimensions();
       });
       document.getElementById("checkProjectButton").addEventListener("click", runProjectChecks);
+      document.getElementById("debugProjectButton").addEventListener("click", runDebugFixes);
       document.getElementById("closeDiagnostics").addEventListener("click", closeDiagnostics);
       elements.diagnosticsBackdrop.addEventListener("click", event => {
         if (event.target === elements.diagnosticsBackdrop) closeDiagnostics();
@@ -6771,57 +6894,6 @@ async function sendAiMessage(event) {
   </script>
   <script>
     (() => {
-      let deferredInstallPrompt = null;
-      const installAppButton = document.getElementById("settingsInstallApp");
-      const installStatus = document.getElementById("settingsInstallStatus");
-      const isInstalledApp = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-      if (isInstalledApp) {
-        installAppButton.textContent = "Installed";
-        installAppButton.disabled = true;
-        installStatus.textContent = "Kodelith is already installed on this device.";
-      }
-      window.addEventListener("beforeinstallprompt", event => {
-        event.preventDefault();
-        deferredInstallPrompt = event;
-        if (!isInstalledApp) {
-          installAppButton.disabled = false;
-          installStatus.textContent = "Ready to install on this device.";
-        }
-      });
-      window.addEventListener("appinstalled", () => {
-        deferredInstallPrompt = null;
-        installAppButton.textContent = "Installed";
-        installAppButton.disabled = true;
-        installStatus.textContent = "Kodelith was installed successfully.";
-      });
-      installAppButton.addEventListener("click", async () => {
-        if (isInstalledApp) {
-          installStatus.textContent = "Kodelith is already installed on this device.";
-          return;
-        }
-        if (deferredInstallPrompt) {
-          installAppButton.disabled = true;
-          deferredInstallPrompt.prompt();
-          const choice = await deferredInstallPrompt.userChoice;
-          deferredInstallPrompt = null;
-          installAppButton.disabled = false;
-          if (choice && choice.outcome === "accepted") {
-            installStatus.textContent = "Installation started. Follow your browser's confirmation.";
-          } else {
-            installStatus.textContent = "Installation was cancelled. You can try again any time.";
-          }
-          return;
-        }
-        const ua = navigator.userAgent || "";
-        if (/iPhone|iPad|iPod/i.test(ua)) {
-          installStatus.textContent = "In Safari, tap Share, then Add to Home Screen.";
-        } else if (/Macintosh|Mac OS X/i.test(ua) && /Safari/i.test(ua) && !/Chrome|Chromium/i.test(ua)) {
-          installStatus.textContent = "In Safari, choose File > Add to Dock.";
-        } else {
-          installStatus.textContent = "Open your browser's menu and choose Install Kodelith or Create shortcut > Open as window. If that option is missing, update your browser and reload this page.";
-        }
-      });
-
       const updateButton = document.getElementById("updateAppButton");
       const updateLabel = updateButton.querySelector(".top-action-label");
       let serviceWorkerRegistration = null;

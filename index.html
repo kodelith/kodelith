@@ -2164,40 +2164,9 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
         document.head.append(script);
       });
 
-      const monacoBase = "https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/";
-      window.__kodelithMonacoReady = (async () => {
-        // Never request editor.main again after Monaco has already initialized.
-        if (window.monaco && window.monaco.editor) return true;
-        if (!await loadScript(monacoBase + "vs/loader.js", 1800)) return false;
-        if (!await loadScript("./monaco-editor-adapter.js", 1200)) return false;
-        if (!window.require || typeof window.require.config !== "function") return false;
-        window.MonacoEnvironment = {
-          getWorkerUrl: function () {
-            const workerCode = 'self.MonacoEnvironment = { baseUrl: "' + monacoBase + '" }; importScripts("' + monacoBase + 'vs/base/worker/workerMain.js");';
-            return URL.createObjectURL(new Blob([workerCode], { type: "text/javascript" }));
-          }
-        };
-        return await new Promise(resolve => {
-          let settled = false;
-          const finish = value => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
-            resolve(value);
-          };
-          const timer = setTimeout(() => finish(false), 2600);
-          try {
-            window.require.config({ paths: { vs: monacoBase + "vs" } });
-            window.require(["vs/editor/editor.main"], () => finish(true), error => {
-              console.warn("Monaco failed to load; using the fallback editor.", error);
-              finish(false);
-            });
-          } catch (error) {
-            console.warn("Monaco loader failed; using the fallback editor.", error);
-            finish(false);
-          }
-        });
-      })();
+      // Bypass the failing Monaco AMD bootstrap until its duplicate module collision is resolved.
+      // The existing CodeMirror initialization below remains the editor fallback.
+      window.__kodelithMonacoReady = Promise.resolve(false);
 
       const supabaseReady = loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2", 2600);
       const codeMirrorReady = (async () => {

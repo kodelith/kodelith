@@ -165,6 +165,112 @@
             return { suggestions: items.map(item => ({ ...item, range })) };
           }
         });
+
+        // Restore Kodelith's original contextual autocomplete lists, now rendered
+        // in Monaco's native suggestion widget instead of the removed textarea popup.
+        const htmlTags = ("a abbr address article aside audio b base blockquote body br button canvas caption code col colgroup data datalist dd details dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hr html i iframe img input label legend li link main map mark meta meter nav ol optgroup option p picture pre progress q script section select small source span strong style sub summary sup svg table tbody td textarea tfoot th thead time title tr track ul use video").split(" ");
+        const globalAttrs = ("accesskey aria- aria-label aria-hidden aria-expanded aria-controls autocapitalize autofocus class contenteditable data- dir draggable hidden id inert inputmode lang name part popover role slot spellcheck style tabindex title translate").split(" ");
+        const tagAttrs = {
+          a:"href target download rel hreflang type",
+          button:"autofocus disabled form formaction formmethod name type value",
+          form:"action autocomplete enctype method name novalidate target",
+          img:"alt decoding height loading src srcset width",
+          input:"accept autocomplete autofocus checked disabled max maxlength min minlength multiple name pattern placeholder readonly required step type value",
+          link:"href media rel sizes type",
+          meta:"charset content http-equiv name",
+          script:"async defer src type",
+          select:"autocomplete disabled multiple name required",
+          textarea:"autocomplete cols disabled maxlength name placeholder readonly required rows",
+          video:"autoplay controls height loop muted playsinline poster preload src width",
+          audio:"autoplay controls loop muted preload src",
+          option:"disabled label selected value",
+          td:"colspan headers rowspan",
+          th:"colspan headers rowspan scope",
+          svg:"height viewBox width xmlns fill stroke role",
+          path:"d fill pathLength stroke stroke-width",
+          div:"class id role style",
+          section:"class id aria-label",
+          img:"alt src width height loading"
+        };
+        const cssProps = ("accent-color align-content align-items align-self animation appearance aspect-ratio backdrop-filter background background-color background-image background-position background-repeat background-size border border-bottom border-color border-radius border-style border-width bottom box-shadow box-sizing color column-gap content cursor display fill filter flex flex-basis flex-direction flex-flow flex-grow flex-shrink flex-wrap float font font-family font-size font-style font-weight gap grid grid-area grid-template grid-template-columns grid-template-rows height inset justify-content justify-items left letter-spacing line-height list-style margin margin-bottom margin-left margin-right margin-top max-height max-width min-height min-width object-fit opacity order outline overflow overflow-x overflow-y padding padding-bottom padding-left padding-right padding-top place-items position right row-gap text-align text-decoration text-overflow text-transform top transform transition user-select vertical-align visibility white-space width word-break z-index").split(" ");
+        const cssValues = ("auto none normal inherit initial unset revert block inline inline-block flex inline-flex grid inline-grid contents hidden visible relative absolute fixed sticky static center start end space-between space-around space-evenly stretch baseline solid dashed dotted transparent currentColor cover contain repeat no-repeat pointer default not-allowed wrap nowrap column row bold italic uppercase lowercase capitalize border-box content-box").split(" ");
+        const jsWords = ("addEventListener alert Array async await Boolean break case catch class clearInterval clearTimeout console const continue Date debugger document DOMException else Error export false fetch File FileReader finally for forEach function history if import Infinity innerHeight innerWidth isNaN JSON let location Map Math NaN navigator new null Number Object parseFloat parseInt Promise querySelector querySelectorAll requestAnimationFrame return Set setInterval setTimeout String switch this throw true try typeof undefined URL URLSearchParams window while createElement getElementById getAttribute setAttribute append appendChild classList contains add remove toggle dataset innerHTML innerText textContent value style preventDefault stopPropagation target currentTarget closest matches map filter reduce find findIndex includes indexOf join split slice substring trim toLowerCase toUpperCase replace replaceAll test match exec push pop shift unshift sort reverse entries keys values from assign stringify parse log info warn error").split(" ");
+        const cWords = ("auto break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while printf scanf malloc calloc realloc free strlen strcmp strcpy memcpy fopen fclose fread fwrite NULL size_t FILE bool true false").split(" ");
+        const completionKind = monaco.languages.CompletionItemKind;
+        const customProvider = language => ({
+          triggerCharacters: language === "html" ? ["<", " ", "="] : language === "css" ? [":", "-", " "] : [".", "("],
+          provideCompletionItems(model, position) {
+            const line = model.getLineContent(position.lineNumber);
+            const before = model.getValueInRange({ startLineNumber: 1, startColumn: 1, endLineNumber: position.lineNumber, endColumn: position.column });
+            const word = model.getWordUntilPosition(position);
+            let prefix = word.word.toLowerCase();
+            let candidates = [];
+            let detail = language.toUpperCase();
+            let fromColumn = word.startColumn;
+            if (language === "html") {
+              const open = before.match(/<([a-z][a-z0-9:-]*)\b([^<>]*)$/i);
+              if (open && !before.endsWith("</") && /\s/.test(open[2]) && (open[2].match(/["\']/g)||[]).length % 2 === 0) {
+                const attr = open[2].match(/(?:^|\s)([a-z_:][-a-z0-9_:.]*)$/i);
+                prefix = attr ? attr[1].toLowerCase() : "";
+                if (!attr && !/\s$/.test(open[2])) return { suggestions: [] };
+                if (attr) fromColumn = position.column - attr[1].length;
+                candidates = [...new Set([...globalAttrs, ...(tagAttrs[open[1].toLowerCase()]||"").split(" ").filter(Boolean)])];
+                detail = "HTML attribute";
+              } else {
+                const tag = before.match(/<([a-z][a-z0-9-]*)?$/i);
+                if (!tag || before.endsWith("</")) return { suggestions: [] };
+                prefix = (tag[1]||"").toLowerCase();
+                fromColumn = position.column - prefix.length;
+                candidates = htmlTags;
+                detail = "HTML element";
+              }
+            } else if (language === "css") {
+              const colon = before.match(/([a-z-]+)\s*:\s*([a-z-]*)$/i);
+              if (colon) {
+                prefix = (colon[2]||"").toLowerCase();
+                fromColumn = position.column - prefix.length;
+                candidates = cssValues;
+                detail = "CSS value";
+              } else {
+                const inBlock = (before.match(/\{/g)||[]).length > (before.match(/\}/g)||[]).length;
+                candidates = inBlock ? cssProps : ["*","html","body",":root",":hover",":focus",":active",":before",":after",":first-child",":last-child","@media","@keyframes","@supports","@import","@font-face","div","section","main","header","footer","nav","button","input","a","img","ul","li"];
+                detail = inBlock ? "CSS property" : "CSS selector";
+              }
+            } else if (language === "cpp") {
+              candidates = cWords;
+              detail = "C / C++";
+            } else {
+              const member = before.match(/\.([A-Za-z_$][\w$]*)?$/);
+              if (member) {
+                prefix = (member[1]||"").toLowerCase();
+                fromColumn = position.column - prefix.length;
+                candidates = jsWords.filter(item => !/^(?:const|let|var|return|if|else|for|while|function|class|new|throw|try|catch|switch|case|break|continue|import|export|await|async)$/.test(item));
+                detail = "JavaScript member";
+              } else {
+                candidates = jsWords;
+                detail = "JavaScript";
+              }
+            }
+            const popular = ["div","p","span","a","img","button","h1","h2","h3","section","header","footer","nav","main","ul","li","input","form","label","article","video","table","script","style"];
+            const filtered = [...new Set(candidates)].filter(item => item.toLowerCase().startsWith(prefix)).sort((a,b) => {
+              const exactA = a.toLowerCase() === prefix, exactB = b.toLowerCase() === prefix;
+              if (exactA !== exactB) return exactA ? -1 : 1;
+              if (language === "html" && detail === "HTML element") {
+                const ai = popular.indexOf(a.toLowerCase()), bi = popular.indexOf(b.toLowerCase());
+                if (ai !== bi) return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
+              }
+              return a.localeCompare(b);
+            }).slice(0, 45);
+            const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: fromColumn, endColumn: position.column };
+            return { suggestions: filtered.map((label,index) => ({
+              label, kind: detail.includes("attribute") ? completionKind.Property : detail.includes("value") ? completionKind.Value : completionKind.Keyword,
+              insertText: label, detail, range, sortText: String(index).padStart(3,"0") + "_" + label
+            })) };
+          }
+        });
+        ["html","css","javascript","cpp"].forEach(language => {
+          monaco.languages.registerCompletionItemProvider(language, customProvider(language));
+        });
       }
 
       this.editor.onKeyDown(event => {

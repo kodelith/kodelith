@@ -2665,7 +2665,10 @@ button.addEventListener("click", () => {
                 if(deleteError)throw deleteError;
               }
               cloudProjectIds = currentIds;
-              writeCloudCache(userId,snapshot);
+              // A newer edit may have been cached while this network request was
+              // in flight. Never overwrite that newer recovery copy with this older
+              // snapshot; the dirty loop below will persist the latest state.
+              if (!cloudSaveDirty) writeCloudCache(userId,snapshot);
             }
             if (cloudUser?.id === userId) {
               elements.saveLabel.textContent = "Saved to cloud";
@@ -2702,7 +2705,12 @@ button.addEventListener("click", () => {
           if (!baseProject) { merged.projects[id] = JSON.parse(JSON.stringify(workProject)); continue; }
           const targetProject = merged.projects[id];
           if (!targetProject) {
-            /* Keep a locally cached project if it is temporarily missing from the cloud response. */ merged.projects[id] = JSON.parse(JSON.stringify(workProject));
+            // Do not resurrect a project that is absent from the authoritative cloud
+            // response when the local cache is unchanged. Preserve it only when the
+            // user made real local edits after the load baseline was captured.
+            if (JSON.stringify(workProject) !== JSON.stringify(baseProject)) {
+              merged.projects[id] = JSON.parse(JSON.stringify(workProject));
+            }
             continue;
           }
           targetProject.files = targetProject.files || {};

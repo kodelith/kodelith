@@ -603,7 +603,7 @@
         ? "Consolas, 'Courier New', monospace"
         : /Mac|iPhone|iPad/i.test(platform)
           ? "Menlo, Monaco, 'Courier New', monospace"
-          : "'Droid Sans Mono', monospace";
+          : "'Droid Sans Mono', 'monospace', monospace";
       document.documentElement.style.setProperty("--editor-font-family", font);
       window.KODELITH_EDITOR_FONT_FAMILY = font;
     })();
@@ -1591,7 +1591,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       .preview-zoom-controls input{width:58px}
       .main-area.terminal-open > .terminal-panel{flex:0 0 210px;max-height:40vh;min-height:140px}
       .topbar .save-state{display:none}
-      .topbar a.top-action[href="./download.html"]{padding:0 8px;font-size:11px}
+      
     }
     @media(max-width:650px){
       .activity-bar{display:flex!important;width:40px;flex:0 0 40px;padding:6px 0}
@@ -1601,7 +1601,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       .main-area.terminal-open > .terminal-panel{flex:0 0 190px;max-height:38vh}
     }
     @media(max-width:480px){
-      .topbar a.top-action[href="./download.html"]{display:none}
+      
       .settings-row{flex-direction:column;align-items:stretch;gap:10px}
       .settings-row > button.settings-tab{width:100%}
     }

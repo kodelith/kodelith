@@ -415,6 +415,9 @@
     .ai-composer textarea{display:block;width:100%;min-height:82px;max-height:180px;resize:vertical;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--bg);color:var(--text);font:inherit;font-size:13px;line-height:1.5;outline:none}
     .ai-composer textarea:focus{border-color:var(--accent);box-shadow:0 0 0 2px #007acc22}
     .ai-compose-row{display:flex;align-items:center;justify-content:space-between;margin-top:9px;gap:8px}
+    .ai-selection-actions{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 9px}
+    .ai-selection-actions button{border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--text);padding:6px 9px;font:inherit;font-size:11px;cursor:pointer}
+    .ai-selection-actions button:hover{border-color:var(--accent);color:var(--accent)}
     .ai-hint{font-size:11px;color:var(--muted)}
     .ai-send,.ai-apply{border:0;border-radius:7px;background:var(--accent);color:white;padding:8px 14px;font-weight:600;cursor:pointer}
     .ai-send:disabled{opacity:.55;cursor:wait}
@@ -1814,6 +1817,10 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       </div>
     </div>
     <form class="ai-composer" id="aiForm" hidden>
+      <div class="ai-selection-actions" aria-label="AI actions for selected code">
+        <button type="button" data-ai-selection="explain">Explain selection</button>
+        <button type="button" data-ai-selection="fix">Fix selection</button>
+      </div>
       <textarea id="aiPrompt" maxlength="6000" rows="2" placeholder="Message your AI… (Enter to send, Shift + Enter for new line)" aria-label="Message AI"></textarea>
       <div class="ai-compose-row"><span class="ai-hint">Project-aware · review before apply</span><button class="ai-send" id="aiSend" type="submit"><span>Send</span> ↑</button></div>
     </form>
@@ -3570,6 +3577,24 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
       document.getElementById("aiConnectButton").addEventListener("click",connectAiProvider);
       document.getElementById("aiForgetKey").addEventListener("click",forgetAiKey);
       document.getElementById("aiSettingsToggle").addEventListener("click",openAiSetup);
+      elements.aiPanel.addEventListener("click", event => {
+        const action = event.target.closest("[data-ai-selection]")?.dataset.aiSelection;
+        if (!action) return;
+        const project = currentProject();
+        if (!project) { showToast("Open a project and select some code first."); return; }
+        const selected = (codeMirror && typeof codeMirror.getSelection === "function" ? codeMirror.getSelection() : "") ||
+          elements.editor.value.slice(elements.editor.selectionStart || 0, elements.editor.selectionEnd || 0);
+        if (!selected.trim()) { showToast("Select code in the editor first, then use this AI action."); return; }
+        const file = project.activeFile || "current file";
+        const instruction = action === "explain"
+          ? "Explain the selected code clearly. Do not change any files."
+          : "Fix the selected code in its current file. Preserve surrounding behavior and existing features. Return a reviewed file update; do not make unrelated changes.";
+        elements.aiPrompt.value = instruction + "\n\nFile: " + file + "\nSelected code:\n" + String.fromCharCode(96).repeat(3) + "\n" + selected.slice(0, 12000) + "\n" + String.fromCharCode(96).repeat(3);
+        elements.aiPrompt.focus();
+        elements.aiPrompt.style.height = "auto";
+        elements.aiPrompt.style.height = Math.min(elements.aiPrompt.scrollHeight, 220) + "px";
+        elements.aiPrompt.dispatchEvent(new Event("input", { bubbles: true }));
+      });
 
       function clearAiConversation(){
         if(aiBusy){showToast("Wait for the current AI response to finish.");return;}
@@ -3674,7 +3699,7 @@ async function sendAiMessage(event) {
             const card = document.createElement("div");
             card.className = "ai-update-card";
             const heading = document.createElement("strong");
-            heading.textContent = "Applying AI changes…";
+            heading.textContent = "AI changes ready for review";
             const list = document.createElement("ul");
             list.className = "ai-update-files";
             const previews = document.createElement("div");
@@ -3690,7 +3715,7 @@ async function sendAiMessage(event) {
             });
             const reviewNote = document.createElement("p");
             reviewNote.className = "ai-review-note";
-            reviewNote.textContent = "AI is applying these changes to your active project. You can use Undo if needed.";
+            reviewNote.textContent = "Review each diff before applying. Your project files stay unchanged until you choose Apply changes.";
             const actions = document.createElement("div");
             actions.className = "ai-update-actions";
             const apply = document.createElement("button");

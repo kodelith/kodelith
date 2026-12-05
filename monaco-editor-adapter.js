@@ -262,7 +262,7 @@
                   insertText = "<" + label + ">";
                 } else {
                   insertText = optimized
-                    ? "<" + label + ">\\n  $0\\n</" + label + ">"
+                    ? "<" + label + ">\n  $0\n</" + label + ">"
                     : "<" + label + ">$0</" + label + ">";
                 }
               }

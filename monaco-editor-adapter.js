@@ -67,7 +67,7 @@
         theme: this.currentTheme,
         automaticLayout: true,
         minimap: { enabled: false },
-        fontFamily: '"Cascadia Code", "SFMono-Regular", Menlo, Consolas, monospace',
+        fontFamily: window.KODELITH_EDITOR_FONT_FAMILY || "'Droid Sans Mono', monospace",
         fontSize: 14,
         lineHeight: 22,
         tabSize: 2,

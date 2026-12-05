@@ -209,7 +209,7 @@
             let fromColumn = word.startColumn;
             if (language === "html") {
               const open = before.match(/<([a-z][a-z0-9:-]*)\\b([^<>]*)$/i);
-              if (open && !before.endsWith("</") && (open[2].match(/["']/g)||[]).length % 2 === 0) {
+              if (open && !before.endsWith("</") && /\\s/.test(open[2]) && (open[2].match(/["\']/g)||[]).length % 2 === 0) {
                 const attr = open[2].match(/(?:^|\\s)([a-z_:][-a-z0-9_:.]*)$/i);
                 prefix = attr ? attr[1].toLowerCase() : "";
                 if (!attr && !/\\s$/.test(open[2])) return { suggestions: [] };

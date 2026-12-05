@@ -277,6 +277,18 @@
     .code-editor { position:relative; z-index:2; flex:1; min-width:0; resize:none; padding:16px 18px 24px 0; border:0; border-radius:0; outline:none; overflow:auto; background:transparent; color:transparent; -webkit-text-fill-color:transparent; caret-color:#007acc; tab-size:2; white-space:pre; font:12px/21px "SFMono-Regular",Consolas,monospace; }
     .code-editor::selection { background:#add6ff99; -webkit-text-fill-color:transparent; }
     .code-editor:focus { outline:none; }
+    /* Always keep native fallback text visible if editor syntax-layer libraries fail to load. */
+    .editor-surface:not(.monaco-ready):not(.codemirror-ready) .highlight-layer { display:none !important; }
+    .editor-surface:not(.monaco-ready):not(.codemirror-ready) .code-editor {
+      color:#1f1f1f !important;
+      -webkit-text-fill-color:#1f1f1f !important;
+      background:#fff !important;
+    }
+    body.dark-theme .editor-surface:not(.monaco-ready):not(.codemirror-ready) .code-editor {
+      color:#d4d4d4 !important;
+      -webkit-text-fill-color:#d4d4d4 !important;
+      background:#1e1e1e !important;
+    }
     /* HTML editing uses native textarea text so browser caret hit-testing stays exact. */
     /* Keep HTML text native: the syntax overlay shifts browser caret hit-testing. */
     .editor-surface.html-editing .highlight-layer { display:none; }

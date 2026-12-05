@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld("kodelithDesktop", {
   installUpdate: () => ipcRenderer.invoke("kodelith:install-update"),
   onUpdateStatus: callback => {
     if (typeof callback !== "function") return;
-    ipcRenderer.on("kodelith:update-status", (_event, status) => callback(status));
+    const listener = (_event, status) => callback(status);
+    ipcRenderer.on("kodelith:update-status", listener);
+    return () => ipcRenderer.removeListener("kodelith:update-status", listener);
   }
 });

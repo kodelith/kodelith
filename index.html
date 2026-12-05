@@ -1965,6 +1965,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
         <div class="settings-row"><div><strong>Deleted work</strong><small>Projects and files stay in the Bin for 7 days before they expire. Restore them any time before expiry.</small></div><button class="settings-tab" id="settingsOpenBin" type="button">Open Bin</button></div>
         <div class="settings-row"><div><strong>Change password</strong><small>Request a one-time PIN from the Operator, then set a new password. PINs expire after 2 minutes.</small></div><button class="settings-tab" id="settingsChangePassword" type="button">Change password</button></div>
         <div class="settings-row"><div><strong>Accounts</strong><small>Add another Kodelith account and switch between saved accounts from the account menu.</small></div><button class="settings-tab" id="settingsManageAccounts" type="button">Manage accounts</button></div>
+        <div class="settings-row"><div><strong>Optimized autocomplete</strong><small>When enabled, HTML tags expand to a three-line block with the cursor inside. Press Enter to accept suggestions. Turn off for compact same-line tags.</small></div><label style="display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:12px"><input id="settingsOptimizedAutocomplete" type="checkbox" checked> On</label></div>
         <div class="settings-row"><div><strong>Install Kodelith app</strong><small>Install Kodelith on this device for an app-like window and quick access. Your account and workspace stay connected to this website.</small><small id="settingsInstallStatus" aria-live="polite">Available on supported browsers. No separate APK is required.</small></div><button class="settings-tab" id="settingsInstallApp" type="button">Install app</button></div>
       </section>
       <section class="settings-section" id="settingsBinSection" hidden>
@@ -6193,6 +6194,13 @@ async function sendAiMessage(event) {
       document.getElementById("settingsGeneralTab").addEventListener("click",()=>setSettingsTab("general"));
       document.getElementById("settingsBinTab").addEventListener("click",()=>setSettingsTab("bin"));
       document.getElementById("settingsOpenBin").addEventListener("click",()=>setSettingsTab("bin"));
+      const optimizedAutocompleteToggle=document.getElementById("settingsOptimizedAutocomplete");
+      try { optimizedAutocompleteToggle.checked=localStorage.getItem("kodelith-optimized-autocomplete")!=="false"; } catch { optimizedAutocompleteToggle.checked=true; }
+      optimizedAutocompleteToggle.addEventListener("change",()=>{
+        try { localStorage.setItem("kodelith-optimized-autocomplete",String(optimizedAutocompleteToggle.checked)); }
+        catch { showToast("Could not save autocomplete preference on this device."); }
+        showToast(optimizedAutocompleteToggle.checked?"Optimized autocomplete enabled.":"Compact autocomplete enabled.");
+      });
       document.getElementById("settingsRefreshBin").addEventListener("click",()=>void renderBin());
       document.getElementById("settingsManageAccounts").addEventListener("click",()=>{document.getElementById("settingsBackdrop").hidden=true;void openAccountManager();});
       document.getElementById("settingsChangePassword").addEventListener("click",()=>{

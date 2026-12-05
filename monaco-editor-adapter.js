@@ -89,7 +89,7 @@
         suggestOnTriggerCharacters: true,
         quickSuggestions: { other: true, comments: false, strings: true },
         acceptSuggestionOnEnter: "on",
-        tabCompletion: "on",
+        tabCompletion: "off",
         snippetSuggestions: "top",
         wordBasedSuggestions: "currentDocument",
         suggest: { showWords: true, showSnippets: true, localityBonus: true, shareSuggestSelections: true, filterGraceful: true },
@@ -114,26 +114,6 @@
           label, kind: monaco.languages.CompletionItemKind.Snippet, insertText: body,
           insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
           detail, sortText: "0_" + label
-        });
-        monaco.languages.registerCompletionItemProvider("html", {
-          triggerCharacters: ["<", " ", "=", "."],
-          provideCompletionItems(model, position) {
-            const word = model.getWordUntilPosition(position);
-            const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: word.startColumn, endColumn: word.endColumn };
-            return { suggestions: [
-              snippet("div", "<div>\n  $0\n</div>", "HTML element"),
-              snippet("section", "<section>\n  $0\n</section>", "HTML section"),
-              snippet("main", "<main>\n  $0\n</main>", "HTML main landmark"),
-              snippet("header", "<header>\n  $0\n</header>", "HTML header"),
-              snippet("footer", "<footer>\n  $0\n</footer>", "HTML footer"),
-              snippet("button", "<button type=\"button\">$0</button>", "HTML button"),
-              snippet("img", "<img src=\"$1\" alt=\"$2\">", "HTML image"),
-              snippet("a", "<a href=\"$1\">$0</a>", "HTML link"),
-              snippet("ul", "<ul>\n  <li>$0</li>\n</ul>", "HTML list"),
-              snippet("form", "<form action=\"$1\" method=\"$2\">\n  $0\n</form>", "HTML form"),
-              snippet("html5", "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>$1</title>\n  $2\n</head>\n<body>\n  $0\n</body>\n</html>", "HTML document")
-            ].map(item => ({ ...item, range })) };
-          }
         });
         monaco.languages.registerCompletionItemProvider("css", {
           triggerCharacters: [":", "-", " "],
@@ -262,10 +242,35 @@
               return a.localeCompare(b);
             }).slice(0, 45);
             const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: fromColumn, endColumn: position.column };
-            return { suggestions: filtered.map((label,index) => ({
-              label, kind: detail.includes("attribute") ? completionKind.Property : detail.includes("value") ? completionKind.Value : completionKind.Keyword,
-              insertText: label, detail, range, sortText: String(index).padStart(3,"0") + "_" + label
-            })) };
+            const optimized = (() => {
+              try { return localStorage.getItem("kodelith-optimized-autocomplete") !== "false"; }
+              catch { return true; }
+            })();
+            const voidTags = new Set(["area","base","br","col","embed","hr","img","input","link","meta","param","source","track","wbr"]);
+            const snippetRule = monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet;
+            return { suggestions: filtered.map((label,index) => {
+              const isHtmlTag = language === "html" && detail === "HTML element";
+              let insertText = label;
+              let insertTextRules;
+              let kind = detail.includes("attribute") ? completionKind.Property : detail.includes("value") ? completionKind.Value : completionKind.Keyword;
+              if (isHtmlTag) {
+                kind = completionKind.Snippet;
+                insertTextRules = snippetRule;
+                if (label.toLowerCase() === "img") {
+                  insertText = '<img src="$1" alt="$2">';
+                } else if (voidTags.has(label.toLowerCase())) {
+                  insertText = "<" + label + ">";
+                } else {
+                  insertText = optimized
+                    ? "<" + label + ">\n  $0\n</" + label + ">"
+                    : "<" + label + ">$0</" + label + ">";
+                }
+              }
+              return {
+                label, kind, insertText, insertTextRules, detail, range,
+                sortText: String(index).padStart(3,"0") + "_" + label
+              };
+            }) };
           }
         });
         ["html","css","javascript","cpp"].forEach(language => {

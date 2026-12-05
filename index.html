@@ -3605,6 +3605,7 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
         if(parsed.protocol!=="https:"&&!(parsed.protocol==="http:"&&["localhost","127.0.0.1"].includes(parsed.hostname))){setAiSetupMessage("For safety, API endpoints must use HTTPS (HTTP is allowed only for localhost).",false,true);return;}
         if(parsed.username||parsed.password||parsed.search||parsed.hash){setAiSetupMessage("Remove credentials, query strings and fragments from the endpoint URL.",false,true);return;}
         aiApiKey=key;
+        localAiEngine=null;
         aiProviderConfig={provider,endpoint:parsed.href.replace(/[/]+$/,""),model};
         document.getElementById("aiApiKey").value="";
         document.getElementById("aiApiKey").placeholder="Active for this tab — leave blank to keep it";

@@ -208,11 +208,11 @@
             let detail = language.toUpperCase();
             let fromColumn = word.startColumn;
             if (language === "html") {
-              const open = before.match(/<([a-z][a-z0-9:-]*)\\b([^<>]*)$/i);
-              if (open && !before.endsWith("</") && /\\s/.test(open[2]) && (open[2].match(/["\']/g)||[]).length % 2 === 0) {
-                const attr = open[2].match(/(?:^|\\s)([a-z_:][-a-z0-9_:.]*)$/i);
+              const open = before.match(/<([a-z][a-z0-9:-]*)\b([^<>]*)$/i);
+              if (open && !before.endsWith("</") && /\s/.test(open[2]) && (open[2].match(/["\']/g)||[]).length % 2 === 0) {
+                const attr = open[2].match(/(?:^|\s)([a-z_:][-a-z0-9_:.]*)$/i);
                 prefix = attr ? attr[1].toLowerCase() : "";
-                if (!attr && !/\\s$/.test(open[2])) return { suggestions: [] };
+                if (!attr && !/\s$/.test(open[2])) return { suggestions: [] };
                 if (attr) fromColumn = position.column - attr[1].length;
                 candidates = [...new Set([...globalAttrs, ...(tagAttrs[open[1].toLowerCase()]||"").split(" ").filter(Boolean)])];
                 detail = "HTML attribute";
@@ -225,14 +225,14 @@
                 detail = "HTML element";
               }
             } else if (language === "css") {
-              const colon = before.match(/([a-z-]+)\\s*:\\s*([a-z-]*)$/i);
+              const colon = before.match(/([a-z-]+)\s*:\s*([a-z-]*)$/i);
               if (colon) {
                 prefix = (colon[2]||"").toLowerCase();
                 fromColumn = position.column - prefix.length;
                 candidates = cssValues;
                 detail = "CSS value";
               } else {
-                const inBlock = (before.match(/\\{/g)||[]).length > (before.match(/\\}/g)||[]).length;
+                const inBlock = (before.match(/\{/g)||[]).length > (before.match(/\}/g)||[]).length;
                 candidates = inBlock ? cssProps : ["*","html","body",":root",":hover",":focus",":active",":before",":after",":first-child",":last-child","@media","@keyframes","@supports","@import","@font-face","div","section","main","header","footer","nav","button","input","a","img","ul","li"];
                 detail = inBlock ? "CSS property" : "CSS selector";
               }
@@ -240,7 +240,7 @@
               candidates = cWords;
               detail = "C / C++";
             } else {
-              const member = before.match(/\\.([A-Za-z_$][\\w$]*)?$/);
+              const member = before.match(/\.([A-Za-z_$][\w$]*)?$/);
               if (member) {
                 prefix = (member[1]||"").toLowerCase();
                 fromColumn = position.column - prefix.length;

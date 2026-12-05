@@ -3964,10 +3964,14 @@ async function sendAiMessage(event) {
           try {
             const action = monacoEditor.getAction("editor.action.formatDocument");
             if (action) {
+              const before = monacoEditor.getValue();
               await action.run();
-              saveEditorValue();
-              showToast("Formatted " + (language === "js" ? "JavaScript" : language.toUpperCase()) + " code.");
-              return;
+              const after = monacoEditor.getValue();
+              if (after !== before) {
+                saveEditorValue();
+                showToast("Formatted " + (language === "js" ? "JavaScript" : language.toUpperCase()) + " code.");
+                return;
+              }
             }
           } catch (error) { console.warn("Monaco formatting failed:", error); }
         }

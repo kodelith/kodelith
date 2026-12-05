@@ -1832,6 +1832,13 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
         <h3>Before connecting</h3>
         <p>Your provider may charge for API usage. Check pricing and usage limits with a parent or guardian before enabling paid usage. Only OpenAI-compatible chat-completions endpoints are supported. Your provider must allow browser CORS requests. Custom endpoints must use HTTPS (or localhost).</p>
       </div>
+      <div class="ai-setup-card" id="aiLocalSetup">
+        <div class="ai-setup-kicker">FREE · ON YOUR DEVICE</div>
+        <h3>Use AI without an API key</h3>
+        <p>Run an open model in this browser with WebGPU. The first setup downloads about 1 GB and may take several minutes. After it is cached, the model can run without sending your code to an AI server. Performance depends on your device and browser.</p>
+        <button type="button" class="primary" id="aiLocalConnectButton">Download and start local AI</button>
+        <div class="ai-setup-status" id="aiLocalSetupMessage" role="status" aria-live="polite">Requires a WebGPU-compatible browser and enough available memory.</div>
+      </div>
     </section>
     <div class="ai-messages" id="aiMessages" aria-live="polite" hidden>
       <div class="ai-welcome" id="aiWelcome">
@@ -3507,6 +3514,38 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
 
       let aiApiKey = "";
       let aiProviderConfig = null;
+      let localAiEngine = null;
+      let localAiLoading = false;
+      const localAiModelId = "Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
+      async function connectLocalAi() {
+        if (localAiLoading) return;
+        if (!navigator.gpu) {
+          const node=document.getElementById("aiLocalSetupMessage");node.textContent="This browser does not expose WebGPU. Try an up-to-date Chrome or Edge browser on a supported device.";node.classList.add("error");return;
+        }
+        localAiLoading=true;
+        const button=document.getElementById("aiLocalConnectButton");
+        button.disabled=true;button.textContent="Loading local AI…";
+        const status=document.getElementById("aiLocalSetupMessage");
+        status.classList.remove("error");status.textContent="Preparing the local AI engine…";
+        try {
+          const webllm=await import("https://esm.run/@mlc-ai/web-llm");
+          const engine=await webllm.CreateMLCEngine(localAiModelId,{initProgressCallback(progress){
+            const percent=Math.max(0,Math.min(100,Math.round((progress.progress||0)*100)));
+            status.textContent=(progress.text||"Downloading model…")+" "+percent+"%";
+          }});
+          localAiEngine=engine;aiApiKey="";aiProviderConfig=null;
+          document.getElementById("aiSetup").hidden=true;
+          elements.aiMessages.hidden=false;elements.aiForm.hidden=false;
+          const tag=document.querySelector(".ai-model");if(tag)tag.textContent="LOCAL · QWEN 0.5B";
+          addAiMessage("assistant","Local AI is ready. The model is running on this device. Ask me to explain, review, or edit your project.");
+          elements.aiPrompt.focus();
+        } catch(error) {
+          status.textContent="Local AI could not start: "+String(error?.message||error||"Unknown error").slice(0,320);
+          status.classList.add("error");
+        } finally {
+          localAiLoading=false;button.disabled=false;button.textContent=localAiEngine?"Local AI ready":"Try local AI again";
+        }
+      }
       const aiProviderPresets = {
         openai: { endpoint:"https://api.openai.com/v1", model:"gpt-4o-mini" },
         openrouter: { endpoint:"https://openrouter.ai/api/v1", model:"openai/gpt-4o-mini" },
@@ -3527,6 +3566,11 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
         elements.aiMessages.hidden=true;
         elements.aiForm.hidden=true;
         const config=aiProviderConfig;
+        if(localAiEngine){
+          document.getElementById("aiLocalSetupMessage").textContent="Local AI is loaded and ready on this device.";
+          document.getElementById("aiLocalConnectButton").textContent="Local AI ready";
+          document.getElementById("aiLocalConnectButton").disabled=true;
+        }
         if(config){
           document.getElementById("aiProvider").value=config.provider;
           document.getElementById("aiEndpoint").value=config.endpoint;
@@ -3592,7 +3636,7 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
         const context=document.getElementById("aiProjectContext"),filesLabel=document.getElementById("aiContextFiles");
         if(context)context.textContent=project?("Project · "+project.name):"No active project";
         if(filesLabel)filesLabel.textContent=count+" file"+(count===1?"":"s");
-        if(aiApiKey&&aiProviderConfig){document.getElementById("aiSetup").hidden=true;elements.aiMessages.hidden=false;elements.aiForm.hidden=false;elements.aiPrompt.focus();}
+        if((aiApiKey&&aiProviderConfig)||localAiEngine){document.getElementById("aiSetup").hidden=true;elements.aiMessages.hidden=false;elements.aiForm.hidden=false;elements.aiPrompt.focus();}
         else openAiSetup();
         requestAnimationFrame(()=>{codeMirror?.refresh();splitCodeMirror?.refresh();});
       }
@@ -3604,6 +3648,7 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
       }
       document.getElementById("aiProvider").addEventListener("change",updateAiProviderPreset);
       document.getElementById("aiConnectButton").addEventListener("click",connectAiProvider);
+      document.getElementById("aiLocalConnectButton").addEventListener("click",connectLocalAi);
       document.getElementById("aiForgetKey").addEventListener("click",forgetAiKey);
       document.getElementById("aiSettingsToggle").addEventListener("click",openAiSetup);
       elements.aiPanel.addEventListener("click", event => {
@@ -3646,10 +3691,18 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
           "Limit updates to 8 files and each file to 50000 characters. If a task is unclear or unsafe to implement, explain that in message and return no updates.",
           "Do not claim that changes were applied; Kodelith will show a review and ask the user to apply them."
         ].join("\n");
+        const messages=[{role:"system",content:systemPrompt},{role:"user",content:JSON.stringify(projectContext)}];
+        if(localAiEngine){
+          const result=await localAiEngine.chat.completions.create({messages,temperature:0.2,max_tokens:2048});
+          const content=result?.choices?.[0]?.message?.content;
+          if(typeof content!=="string"||!content.trim())throw new Error("The local model returned no message. Try a shorter request.");
+          return content;
+        }
+        if(!aiApiKey||!aiProviderConfig)throw new Error("Choose local AI or connect an API provider first.");
         const response=await fetch(url,{
           method:"POST",
           headers:{"Content-Type":"application/json","Authorization":"Bearer "+aiApiKey,...(aiProviderConfig.provider==="openrouter"?{"HTTP-Referer":location.origin,"X-Title":"Kodelith Code Editor"}:{})},
-          body:JSON.stringify({model:aiProviderConfig.model,temperature:0.2,max_tokens:4096,messages:[{role:"system",content:systemPrompt},{role:"user",content:JSON.stringify(projectContext)}]}),
+          body:JSON.stringify({model:aiProviderConfig.model,temperature:0.2,max_tokens:4096,messages}),
           signal:AbortSignal.timeout(180000)
         });
         const result=await response.json().catch(()=>({}));
@@ -3711,7 +3764,7 @@ async function sendAiMessage(event) {
         elements.aiSend.innerHTML = "<span>Working</span> …";
         const waiting = addAiMessage("assistant", "Working on your project…");
         try {
-          if(!aiApiKey||!aiProviderConfig)throw new Error("Connect your own AI provider first using the settings button.");
+          if(!localAiEngine&&(!aiApiKey||!aiProviderConfig))throw new Error("Start local AI or connect an API provider first using the settings button.");
           const providerContent=await requestPersonalAi({prompt,projectName:project.name,activeFile,files,fileManifest,contextNote});
           waiting.remove();
           const data=parsePersonalAiResponse(providerContent);

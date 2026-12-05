@@ -266,7 +266,7 @@
       text-align: right; white-space: pre; font: 12px/21px "SFMono-Regular", Consolas, "Liberation Mono", monospace;
       user-select: none;
     }
-    .highlight-layer { position:absolute; inset:0 0 0 52px; z-index:1; margin:0; padding:16px 18px 24px 0; overflow:hidden; pointer-events:none; color:#1f1f1f; tab-size:2; white-space:pre; font:12px/21px "SFMono-Regular",Consolas,monospace; }
+    .highlight-layer { position:absolute; inset:0 0 0 52px; z-index:1; margin:0; padding:16px 18px 24px 0; overflow:hidden; pointer-events:none; color:#1f1f1f; tab-size:2; white-space:pre; font:12px/21px var(--editor-font-family, 'Droid Sans Mono', monospace); }
     .highlight-layer code { font:inherit; }
     .tok-tag,.tok-keyword { color:#0000ff; }
     .tok-attr,.tok-property { color:#e50000; }
@@ -596,6 +596,18 @@
     .toast { z-index: 1600; }
     .modal-backdrop > .modal { position: relative; }
 </style>
+  <script>
+    (() => {
+      const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+      const font = /Win/i.test(platform)
+        ? "Consolas, 'Courier New', monospace"
+        : /Mac|iPhone|iPad/i.test(platform)
+          ? "Menlo, Monaco, 'Courier New', monospace"
+          : "'Droid Sans Mono', monospace";
+      document.documentElement.style.setProperty("--editor-font-family", font);
+      window.KODELITH_EDITOR_FONT_FAMILY = font;
+    })();
+  </script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/lib/codemirror.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/theme/eclipse.css">
   <style>
@@ -1114,16 +1126,16 @@ body.dark-theme{
 .toolbar-button:hover{background:var(--hover-bg)}
 .toolbar-button.active{border-color:color-mix(in srgb,var(--accent) 35%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
 .editor-surface{background:var(--editor-bg)}
-.gutter{width:58px;flex-basis:58px;padding:12px 12px 20px 0;color:var(--muted);font:14px/1.5 "Cascadia Code",Consolas,Menlo,monospace}
-.highlight-layer{inset:0 0 0 58px;padding:12px 18px 24px 0;background:var(--editor-bg);color:var(--text);font:14px/1.5 "Cascadia Code",Consolas,Menlo,monospace}
-.code-editor{padding:12px 18px 24px 0;background:var(--editor-bg);caret-color:var(--text);font:14px/1.5 "Cascadia Code",Consolas,Menlo,monospace;tab-size:2}
+.gutter{width:58px;flex-basis:58px;padding:12px 12px 20px 0;color:var(--muted);font:14px/1.5 var(--editor-font-family, 'Droid Sans Mono', monospace)}
+.highlight-layer{inset:0 0 0 58px;padding:12px 18px 24px 0;background:var(--editor-bg);color:var(--text);font:14px/1.5 var(--editor-font-family, 'Droid Sans Mono', monospace)}
+.code-editor{padding:12px 18px 24px 0;background:var(--editor-bg);caret-color:var(--text);font:14px/1.5 var(--editor-font-family, 'Droid Sans Mono', monospace);tab-size:2}
 .code-editor::selection{background:var(--selection-bg)}
 .editor-surface.html-editing .code-editor{background:var(--editor-bg);color:var(--text);-webkit-text-fill-color:var(--text);caret-color:var(--text)}
 .editor-surface.html-editing .code-editor::selection{background:var(--selection-bg);-webkit-text-fill-color:var(--text)}
 .tok-tag,.tok-keyword{color:var(--syntax-keyword)}.tok-attr,.tok-property{color:var(--syntax-property)}
 .tok-string{color:var(--syntax-string)}.tok-comment{color:var(--syntax-comment)}
 .tok-value,.tok-number{color:var(--syntax-number)}.tok-selector{color:var(--syntax-function)}
-.editor-surface.codemirror-ready .CodeMirror{background:var(--editor-bg);color:var(--text);font:14px/1.5 "Cascadia Code",Consolas,Menlo,monospace}
+.editor-surface.codemirror-ready .CodeMirror{background:var(--editor-bg);color:var(--text);font:14px/1.5 var(--editor-font-family, 'Droid Sans Mono', monospace)}
 .editor-surface.codemirror-ready .CodeMirror-gutters{background:var(--sidebar-bg);border-right:1px solid var(--line)}
 .editor-surface.codemirror-ready .CodeMirror-linenumber{color:var(--muted);padding:0 12px 0 8px}
 .editor-surface.codemirror-ready .CodeMirror-lines{padding:12px 0 24px}
@@ -1143,7 +1155,7 @@ body.dark-theme .editor-surface.codemirror-ready .CodeMirror-matchingbracket{col
 /* Preview, terminal and status */
 .preview-area{background:var(--panel);border-color:var(--line)}.preview-toolbar{height:32px;flex-basis:32px;border-color:var(--line)}
 .preview-heading{color:var(--text);font-size:11px}.preview-splitter{background:var(--line)}
-.terminal-panel{background:var(--editor-bg);color:var(--text);border-color:var(--line);font:13px/1.5 "Cascadia Code",Consolas,Menlo,monospace}
+.terminal-panel{background:var(--editor-bg);color:var(--text);border-color:var(--line);font:13px/1.5 var(--editor-font-family, 'Droid Sans Mono', monospace)}
 .terminal-header{background:var(--panel);border-color:var(--line)}
 .terminal-tab{color:var(--muted);font:11px "Segoe UI",system-ui,sans-serif}
 .terminal-tab.active{color:var(--text);border-bottom-color:var(--accent)}
@@ -1514,7 +1526,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       .highlight-layer,
       .editor-surface.codemirror-ready .CodeMirror,
       .terminal-panel{
-        font-family:"Monaco","Cascadia Code","Cascadia Mono","SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace;
+        font-family:var(--editor-font-family, 'Droid Sans Mono', monospace);
         font-size:14px;
         line-height:1.55;
         -webkit-font-smoothing:antialiased;
@@ -1605,7 +1617,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
         <span class="brand-name">Kodelith</span><span class="brand-caption">v1.1.2</span>
       </div>
       <div class="topbar-spacer"></div>
-      <a class="top-action" href="./download.html" title="Download the native desktop app">Download app</a>
+      
       <label class="editor-theme-control" title="Choose the Kodelith workspace theme">
         <span class="editor-theme-label">Theme</span>
         <select id="editorThemeSelect" aria-label="Kodelith workspace theme">
@@ -2052,7 +2064,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
     .editor-surface.monaco-ready .kodelith-monaco-host {
       position:relative; flex:1 1 auto; width:100%; height:100%; min-width:0; min-height:0;
       overflow:hidden; background:var(--editor-bg); color:var(--text);
-      font-family:"Cascadia Code","SFMono-Regular",Menlo,Consolas,monospace;
+      font-family:var(--editor-font-family, 'Droid Sans Mono', monospace);
     }
     .editor-surface.monaco-ready .monaco-editor,
     .editor-surface.monaco-ready .monaco-editor .overflow-guard { width:100%; height:100%; }

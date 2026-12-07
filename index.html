@@ -2195,6 +2195,30 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
     })();
   </script>
   <script>
+    // Temporary, non-blocking startup diagnostics. Captures the real runtime error
+    // that can leave the UI visible while its controls never initialize.
+    (() => {
+      const report = (kind, detail) => {
+        let panel = document.getElementById("kodelithRuntimeDiagnostic");
+        if (!panel) {
+          panel = document.createElement("pre");
+          panel.id = "kodelithRuntimeDiagnostic";
+          panel.setAttribute("role", "alert");
+          panel.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483647;max-height:38vh;overflow:auto;margin:0;padding:12px 14px;border:2px solid #d33;border-radius:8px;background:#fff;color:#8b1111;box-shadow:0 8px 30px #0005;font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;pointer-events:auto";
+          document.body.appendChild(panel);
+        }
+        panel.textContent = "KODELITH STARTUP ERROR\\n" + kind + ": " + String(detail);
+      };
+      window.addEventListener("error", event => {
+        report("JavaScript", (event.message || "Unknown error") + (event.filename ? "\\n" + event.filename + ":" + event.lineno + ":" + event.colno : ""));
+      }, true);
+      window.addEventListener("unhandledrejection", event => {
+        const reason = event.reason;
+        report("Unhandled promise rejection", reason && (reason.stack || reason.message) || reason || "Unknown rejection");
+      });
+    })();
+  </script>
+  <script>
     (async () => {
       // Give optional CDN dependencies a short head start, but never let them freeze the app.
       await Promise.race([

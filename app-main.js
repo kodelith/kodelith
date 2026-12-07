@@ -274,6 +274,38 @@ button.addEventListener("click", () => {
           });
           const wrapper = codeMirror.getWrapperElement();
 
+          // Restore native Kodelith autocomplete on the active CodeMirror fallback.
+          const kodelithHintWords = {
+            html: "a abbr address article aside audio b blockquote body br button canvas code div em footer form h1 h2 h3 h4 h5 h6 head header hr html iframe img input label li link main meta nav ol option p script section select small span strong style table tbody td textarea th title tr ul",
+            css: "align-items animation background background-color border border-radius box-shadow color display flex flex-direction font font-size font-weight gap grid height justify-content margin opacity overflow padding position text-align transform transition width",
+            javascript: "addEventListener alert Array async await console const document else export fetch for function if import let log Math new Promise querySelector querySelectorAll return setTimeout setInterval String this true false undefined window"
+          };
+          const getKodelithHints = (cm) => {
+            const cursor = cm.getCursor();
+            const line = cm.getLine(cursor.line);
+            const before = line.slice(0, cursor.ch);
+            const htmlMatch = before.match(/<([a-z][a-z0-9-]*)?$/i);
+            const wordMatch = before.match(/[A-Za-z_$][\\w$-]*$/);
+            const token = htmlMatch ? (htmlMatch[1] || "") : (wordMatch ? wordMatch[0] : "");
+            if (!token) return null;
+            const file = currentProject()?.activeFile || "";
+            const language = /\\.css$/i.test(file) ? "css" : /\\.(js|mjs|cjs)$/i.test(file) ? "javascript" : "html";
+            const words = (kodelithHintWords[language] || kodelithHintWords.html).split(/\\s+/);
+            const list = [...new Set(words)].filter(item => item.toLowerCase().startsWith(token.toLowerCase())).slice(0, 35).map(item => {
+              const htmlTag = language === "html" && htmlMatch;
+              const voidTags = ["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"];
+              const text = htmlTag ? (voidTags.includes(item) ? "<" + item + ">" : "<" + item + ">\\n  \\n</" + item + ">") : item;
+              return { text, displayText: item, className: "kodelith-hint-item" };
+            });
+            return list.length ? { list, from: CodeMirror.Pos(cursor.line, cursor.ch - token.length), to: cursor } : null;
+          };
+          codeMirror.on("inputRead", (cm, change) => {
+            if (!window.CodeMirror || !CodeMirror.showHint || !change || change.origin !== "+input") return;
+            const cursor = cm.getCursor();
+            const before = cm.getLine(cursor.line).slice(0, cursor.ch);
+            if (/[A-Za-z_$<>.-]$/.test(before)) CodeMirror.showHint(cm, getKodelithHints, { completeSingle: false, closeOnUnfocus: true });
+          });
+
           // VS Code-style multi-cursor: Option/Alt-click adds a cursor.
           // A normal click uses CodeMirror's default behavior and returns to one cursor.
           wrapper.addEventListener("mousedown", event => {
@@ -4288,6 +4320,11 @@ async function sendAiMessage(event) {
       elements.editor.addEventListener("keyup", updateCursorPosition);
       elements.editor.addEventListener("keydown", event => {
         if (event.key !== "Tab") return;
+        if (codeMirror && codeMirror.state && codeMirror.state.completionActive) {
+          event.preventDefault();
+          codeMirror.state.completionActive.widget.pick();
+          return;
+        }
         // Monaco handles Tab, Emmet expansion, and suggestion acceptance in its adapter.
         if (codeMirror && window.monaco) return;
         if (fileKind(currentProject().activeFile) === "html" && elements.editor.selectionStart === elements.editor.selectionEnd && elements.editor.value.slice(0, elements.editor.selectionStart).trimEnd().endsWith("!")) {

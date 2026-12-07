@@ -2181,9 +2181,15 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
           "mode/htmlmixed/htmlmixed.js",
           "addon/edit/closebrackets.js",
           "addon/edit/closetag.js",
-          "addon/selection/active-line.js"
+          "addon/selection/active-line.js",
+          "addon/hint/show-hint.js"
         ];
         await Promise.all(extras.map(path => loadScript(base + path, 1800)));
+        if (!document.querySelector('link[data-kodelith-cm-hints]')) {
+          const hintCss = document.createElement("link");
+          hintCss.rel = "stylesheet"; hintCss.href = base + "addon/hint/show-hint.css";
+          hintCss.dataset.kodelithCmHints = "true"; document.head.append(hintCss);
+        }
         return !!window.CodeMirror;
       })();
 

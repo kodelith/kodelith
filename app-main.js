@@ -4288,6 +4288,8 @@ async function sendAiMessage(event) {
       elements.editor.addEventListener("keyup", updateCursorPosition);
       elements.editor.addEventListener("keydown", event => {
         if (event.key !== "Tab") return;
+        // Monaco handles Tab, Emmet expansion, and suggestion acceptance in its adapter.
+        if (codeMirror && window.monaco) return;
         if (fileKind(currentProject().activeFile) === "html" && elements.editor.selectionStart === elements.editor.selectionEnd && elements.editor.value.slice(0, elements.editor.selectionStart).trimEnd().endsWith("!")) {
           event.preventDefault();
           const cursor = elements.editor.selectionStart;

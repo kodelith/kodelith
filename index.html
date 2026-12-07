@@ -2240,12 +2240,21 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       // Give optional CDN dependencies a short head start, but never let them freeze the app.
       window.__kodelithStartupStage = "main script entered";
       window.__kodelithDiagnosticShow?.("Main application startup entered.");
+      // Optional CDN dependencies must never abort the core application startup.
+      // Promise.all() in the dependency loader can reject when any CDN is unavailable;
+      // race a rejection-safe promise so the local editor and workspace still initialize.
       await Promise.race([
-        window.__kodelithDependenciesReady,
+        Promise.resolve(window.__kodelithDependenciesReady).catch(error => {
+          console.warn("Kodelith optional dependencies failed; continuing with local fallbacks:", error);
+          return null;
+        }),
         new Promise(resolve => setTimeout(resolve, 3600))
       ]);
       await Promise.race([
-        window.__kodelithMonacoReady,
+        Promise.resolve(window.__kodelithMonacoReady).catch(error => {
+          console.warn("Kodelith Monaco unavailable; continuing with the fallback editor:", error);
+          return false;
+        }),
         new Promise(resolve => setTimeout(() => resolve(false), 100))
       ]);
       window.__kodelithStartupStage = "dependencies settled";

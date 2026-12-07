@@ -2210,6 +2210,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
         return panel;
       };
       const show = message => { ensurePanel().textContent = "KODELITH DIAGNOSTIC\\n" + message; };
+      window.__kodelithDiagnosticShow = show;
       show("Diagnostic script loaded. Waiting for page events…");
       window.addEventListener("error", event => {
         show("JAVASCRIPT ERROR\\n" + (event.message || "Unknown error") + (event.filename ? "\\n" + event.filename + ":" + event.lineno + ":" + event.colno : ""));
@@ -2237,6 +2238,8 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
   <script>
     (async () => {
       // Give optional CDN dependencies a short head start, but never let them freeze the app.
+      window.__kodelithStartupStage = "main script entered";
+      window.__kodelithDiagnosticShow?.("Main application startup entered.");
       await Promise.race([
         window.__kodelithDependenciesReady,
         new Promise(resolve => setTimeout(resolve, 3600))
@@ -2245,6 +2248,8 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
         window.__kodelithMonacoReady,
         new Promise(resolve => setTimeout(() => resolve(false), 100))
       ]);
+      window.__kodelithStartupStage = "dependencies settled";
+      window.__kodelithDiagnosticShow?.("Dependencies settled; initializing application logic.");
       (() => {
       "use strict";
 
@@ -6315,6 +6320,8 @@ async function sendAiMessage(event) {
           }
         });
       }
+      window.__kodelithStartupStage = "registering project and editor handlers";
+      window.__kodelithDiagnosticShow?.("Application reached button-handler registration.");
       document.getElementById("newProjectButton").addEventListener("click", () => {
         openNameModal({
           title: "Create a project",
@@ -6335,6 +6342,8 @@ async function sendAiMessage(event) {
         });
       });
       document.getElementById("sidebarNewProject").addEventListener("click", () => document.getElementById("newProjectButton").click());
+      window.__kodelithStartupStage = "project handlers registered";
+      window.__kodelithDiagnosticShow?.("Project buttons registered. Startup continues.");
       function beginFirstFile() {
         if (!currentProject()) createProject("My Project");
         openNameModal({title:"New File",description:"Create your first file.",button:"Create file",placeholder:"index.html",action:createFile});

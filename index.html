@@ -2229,7 +2229,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       }, true);
       document.addEventListener("click", event => {
         lastEvent = "Click: " + describeTarget(event.target);
-        show(lastEvent + "\\nClick reached the document. If the control did nothing, its app handler may be missing.");
+        show(lastEvent + "\\nStartup stage: " + (window.__kodelithStartupStage || "main startup not reached") + "\\nIf the control did nothing, its app handler may be missing.");
       }, true);
       document.addEventListener("DOMContentLoaded", () => show("Page DOM loaded. " + lastEvent));
       window.addEventListener("load", () => show("Page fully loaded. " + lastEvent));

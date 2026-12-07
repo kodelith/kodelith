@@ -285,20 +285,26 @@ button.addEventListener("click", () => {
             const line = cm.getLine(cursor.line);
             const before = line.slice(0, cursor.ch);
             const htmlMatch = before.match(/<([a-z][a-z0-9-]*)?$/i);
-            const wordMatch = before.match(/[A-Za-z_$][\\w$-]*$/);
+            const wordMatch = before.match(/[A-Za-z_$][\w$-]*$/);
             const token = htmlMatch ? (htmlMatch[1] || "") : (wordMatch ? wordMatch[0] : "");
             if (!token) return null;
             const file = currentProject()?.activeFile || "";
-            const language = /\\.css$/i.test(file) ? "css" : /\\.(js|mjs|cjs)$/i.test(file) ? "javascript" : "html";
-            const words = (kodelithHintWords[language] || kodelithHintWords.html).split(/\\s+/);
+            const language = /\.css$/i.test(file) ? "css" : /\.(js|mjs|cjs)$/i.test(file) ? "javascript" : "html";
+            const words = (kodelithHintWords[language] || kodelithHintWords.html).split(/\s+/);
             const list = [...new Set(words)].filter(item => item.toLowerCase().startsWith(token.toLowerCase())).slice(0, 35).map(item => {
               const htmlTag = language === "html" && htmlMatch;
               const voidTags = ["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"];
-              const text = htmlTag ? (voidTags.includes(item) ? "<" + item + ">" : "<" + item + ">\\n  \\n</" + item + ">") : item;
+              const text = htmlTag ? (voidTags.includes(item) ? "<" + item + ">" : "<" + item + ">\n  \n</" + item + ">") : item;
               return { text, displayText: item, className: "kodelith-hint-item" };
             });
             return list.length ? { list, from: CodeMirror.Pos(cursor.line, cursor.ch - token.length), to: cursor } : null;
           };
+          codeMirror.on("keydown", (cm, event) => {
+            if (event.key !== "Tab" || !cm.state || !cm.state.completionActive) return;
+            event.preventDefault();
+            event.stopPropagation();
+            cm.state.completionActive.widget.pick();
+          });
           codeMirror.on("inputRead", (cm, change) => {
             if (!window.CodeMirror || !CodeMirror.showHint || !change || change.origin !== "+input") return;
             const cursor = cm.getCursor();

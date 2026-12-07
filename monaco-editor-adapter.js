@@ -366,6 +366,12 @@
       this.host.addEventListener("click", event => this.emit("click", event));
     }
 
+    addEventListener(type, listener, options = false) {
+      if (typeof listener !== "function") return;
+      // Bridge the DOM-style API used by the app shell to Monaco's actual editor host.
+      // Capture keydown before Monaco handles Tab so app-level shortcuts remain reliable.
+      this.host.addEventListener(type, listener, type === "keydown" ? true : options);
+    }
     emit(name, ...args) {
       const listeners = this.handlers.get(name);
       if (listeners) listeners.forEach(listener => {

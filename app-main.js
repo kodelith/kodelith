@@ -273,6 +273,11 @@ button.addEventListener("click", () => {
             dragDrop: true
           });
           const wrapper = codeMirror.getWrapperElement();
+          if (!document.getElementById("kodelith-hint-preview-style")) {
+            const style=document.createElement("style");style.id="kodelith-hint-preview-style";
+            style.textContent=".kodelith-hint-item{display:flex;gap:12px;align-items:center}.kodelith-hint-preview{opacity:.42;font-family:monospace;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px}.kodelith-hint-label{font-weight:600}";
+            document.head.appendChild(style);
+          }
 
           // Context-aware Kodelith autocomplete for HTML, CSS and JavaScript.
           const kodelithHints = {
@@ -330,21 +335,17 @@ button.addEventListener("click", () => {
               .map(word => {
                 let text = word;
                 const prefixAlreadyHasBracket = /<[a-z]*$/i.test(before);
-                if (isHtmlTagSuggestion) {
+                const inAttribute = language === "html" && /<[^>]*\\s[a-z-]*$/i.test(before);
+                if (inAttribute) {
+                  const attrValues = { name: 'name=""', type: 'type=""', size: 'size=""', id: 'id=""', class: 'class=""', value: 'value=""', placeholder: 'placeholder=""', action: 'action=""', method: 'method="get"', enctype: 'enctype="multipart/form-data"', autocomplete: 'autocomplete="on"' };
+                  if (attrValues[word.toLowerCase()]) text = attrValues[word.toLowerCase()];
+                } else if (isHtmlTagSuggestion) {
                   const voidTags = ["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"];
-                  if (word.toLowerCase() === "img") {
-                    text = prefixAlreadyHasBracket ? 'img src="" alt="">' : '<img src="" alt="">';
-                  } else if (voidTags.includes(word)) {
-                    text = prefixAlreadyHasBracket ? word + ">" : "<" + word + ">";
-                  } else {
-                    const currentLine = cm.getLine(cursor.line);
-                    const prefixBeforeToken = before.slice(0, Math.max(0, before.length-token.length-(prefixAlreadyHasBracket ? 1 : 0)));
-                    const suffixAfterCursor = currentLine.slice(cursor.ch);
-                    const standalone = false; // Normal tag autocomplete stays inline; multiline blocks are reserved for Emmet (.class / #id).
-                    const indent = (currentLine.match(/^\s*/)||[""])[0];
-                    const opening = prefixAlreadyHasBracket ? word + ">" : "<" + word + ">";
-                    text = standalone ? opening + "\n" + indent + "  \n" + indent + "</" + word + ">" : opening + "</" + word + ">";
-                  }
+                  if (word.toLowerCase() === "img") text = prefixAlreadyHasBracket ? 'img src="" alt="">' : '<img src="" alt="">';
+                  else if (word.toLowerCase() === "input") text = prefixAlreadyHasBracket ? 'input type="text" name="" size="">' : '<input type="text" name="" size="">';
+                  else if (word.toLowerCase() === "form") text = prefixAlreadyHasBracket ? 'form name="" action="" method="get"></form>' : '<form name="" action="" method="get"></form>';
+                  else if (voidTags.includes(word)) text = prefixAlreadyHasBracket ? word + ">" : "<" + word + ">";
+                  else text = (prefixAlreadyHasBracket ? word + ">" : "<" + word + ">") + "</" + word + ">";
                 }
                 return {
                   text, displayText:word, className:"kodelith-hint-item",
@@ -356,7 +357,10 @@ button.addEventListener("click", () => {
                     const isImageTag = /^<?img\b/i.test(insertion);
                     const isPairedTag = isHtmlTagSuggestion && !isImageTag && !/^(?:<)?(?:area|base|br|col|embed|hr|input|link|meta|source|track|wbr)>?$/i.test(insertion);
                     const innerIndent = (cm.getLine(cursor.line).match(/^\s*/)||[""])[0] + "  ";
-                    const cursorOffset = isImageTag ? insertion.indexOf('src="') + 5 : isPairedTag && insertion.includes("\n") ? insertion.indexOf("\n") + 1 + innerIndent.length : isPairedTag ? insertion.indexOf(">") + 1 : insertion.length;
+                    const namedValue = insertion.indexOf('name="');
+                    const genericValue = /^(?:name|type|size|id|class|value|placeholder|action|method|enctype)=""/.test(insertion);
+                    const attrQuote = insertion.match(/(?:name|type|size|id|class|value|placeholder|action|method|enctype)=""/);
+                    const cursorOffset = isImageTag ? insertion.indexOf('src="') + 5 : namedValue >= 0 ? namedValue + 6 : genericValue && attrQuote ? insertion.indexOf(attrQuote[0]) + attrQuote[0].indexOf('"') + 1 : isPairedTag && insertion.includes("\n") ? insertion.indexOf("\n") + 1 + innerIndent.length : isPairedTag ? insertion.indexOf(">") + 1 : insertion.length;
                     if (isPairedTag && insertion.includes("\n")) {
                       const startPos = cm.posFromIndex(start);
                       const lineIndent = (cm.getLine(startPos.line).match(/^\s*/)||[""])[0];
@@ -404,7 +408,7 @@ button.addEventListener("click", () => {
           codeMirror.on("inputRead", (cm,change) => {
             if (!window.CodeMirror?.showHint || !change || change.origin !== "+input") return;
             const before = cm.getLine(cm.getCursor().line).slice(0,cm.getCursor().ch);
-            if (/[A-Za-z_$<>.:-]$/.test(before)) window.CodeMirror.showHint(cm,getKodelithHints,{completeSingle:false,closeOnUnfocus:true,alignWithWord:true});
+            if (/[A-Za-z_$<>.:-]$/.test(before)) window.CodeMirror.showHint(cm,getKodelithHints,{completeSingle:false,closeOnUnfocus:true,alignWithWord:true,render:(item,data,selected)=>{const label=document.createElement("span");label.className="kodelith-hint-label";label.textContent=data.displayText||data.text||"";item.appendChild(label);const preview=document.createElement("span");preview.className="kodelith-hint-preview";preview.textContent=String(data.text||"").replace(/\n/g," ↵ ");item.appendChild(preview);}});
           });
 
           // VS Code-style multi-cursor: Option/Alt-click adds a cursor.
@@ -1947,55 +1951,57 @@ async function sendAiMessage(event) {
       }
 
       async function formatCurrentCode() {
-        saveEditorValue();
-        const activeFile = currentProject()?.activeFile || "";
+        const activeFile = currentProject()?.activeFile || elements.editor.dataset.file || "";
         const language = fileKind(activeFile);
-        const monacoEditor = codeMirror && codeMirror.editor;
-        if (monacoEditor && typeof monacoEditor.getAction === "function") {
-          try {
-            const action = monacoEditor.getAction("editor.action.formatDocument");
-            if (action) {
-              const before = monacoEditor.getValue();
-              await action.run();
-              const after = monacoEditor.getValue();
-              if (after !== before) {
-                saveEditorValue();
-                showToast("Formatted " + (language === "js" ? "JavaScript" : language.toUpperCase()) + " code.");
-                return;
-              }
-            }
-          } catch (error) { console.warn("Monaco formatting failed:", error); }
-        }
-        if (codeMirror && typeof codeMirror.getValue === "function" && typeof codeMirror.setValue === "function" && window.CodeMirror) {
-          const mode = language === "html" ? "htmlmixed" : language === "css" ? "css" : language === "js" ? "javascript" : "";
-          if (mode) {
-            const source = codeMirror.getValue();
-            const lines = source.replace(/\r\n?/g, "\n").split("\n");
-            let depth = 0, inBlockComment = false;
-            const formatted = lines.map(raw => {
-              const line = raw.trim();
-              if (!line) return "";
-              if (/^[})\]]/.test(line)) depth = Math.max(0, depth - 1);
-              const result = "  ".repeat(depth) + line;
-              let quote = "", escaped = false, opens = 0, closes = 0;
-              for (let i = 0; i < line.length; i++) {
-                const ch = line[i], next = line[i + 1];
-                if (inBlockComment) { if (ch === "*" && next === "/") { inBlockComment = false; i++; } continue; }
-                if (quote) { if (escaped) escaped = false; else if (ch === "\\") escaped = true; else if (ch === quote) quote = ""; continue; }
-                if (ch === "/" && next === "*") { inBlockComment = true; i++; continue; }
-                if (ch === "/" && next === "/") break;
-                if (ch === "'" || ch === '"' || ch === "`") { quote = ch; continue; }
-                if (ch === "{") opens++; else if (ch === "}") closes++;
-              }
-              depth = Math.max(0, depth + opens - closes);
-              return result;
-            }).join("\n").trimEnd() + "\n";
-            if (formatted !== source) { codeMirror.setValue(formatted); saveEditorValue(); }
-            showToast("Applied safe indentation. Full formatting is provided by Monaco when available.");
-            return;
+        const source = codeMirror && typeof codeMirror.getValue === "function" ? codeMirror.getValue() : elements.editor.value;
+        if (!source.trim()) { showToast("Nothing to format."); return; }
+        const indentUnit = "  ";
+        const formatHtml = input => {
+          const tokens = input.replace(/>\s*</g, ">\n<").split(/\n/).flatMap(line => line.match(/<[^>]+>|[^<]+/g) || []);
+          const out = []; let depth = 0;
+          const voids = /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i;
+          for (const raw of tokens) {
+            const token = raw.trim(); if (!token) continue;
+            if (/^<\//.test(token)) depth = Math.max(0, depth - 1);
+            if (/^<!|^<\?/.test(token)) { out.push(indentUnit.repeat(depth) + token); continue; }
+            out.push(indentUnit.repeat(depth) + token);
+            const opening = token.match(/^<([a-z][\w:-]*)\b[^>]*>$/i);
+            if (opening && !/\/\s*>$/.test(token) && !voids.test(opening[1]) && !/^<(?:script|style)\b/i.test(token)) depth++;
           }
+          return out.join("\n") + "\n";
+        };
+        const formatBraces = input => {
+          let out = "", depth = 0, line = "", quote = "", escaped = false, lineComment = false, blockComment = false;
+          const flush = () => { const value = line.trim(); if (value) out += indentUnit.repeat(Math.max(0, depth)) + value + "\n"; line = ""; };
+          for (let i=0;i<input.length;i++) {
+            const ch=input[i], next=input[i+1];
+            if (lineComment) { line += ch; if (ch === "\n") { flush(); lineComment=false; } continue; }
+            if (blockComment) { line += ch; if (ch === "*" && next === "/") { line += next; i++; blockComment=false; } continue; }
+            if (quote) { line += ch; if (escaped) escaped=false; else if (ch === "\\") escaped=true; else if (ch === quote) quote=""; continue; }
+            if (ch === "'" || ch === '"' || ch === "`") { quote=ch; line+=ch; continue; }
+            if (ch === "/" && next === "/") { line += ch+next; i++; lineComment=true; continue; }
+            if (ch === "/" && next === "*") { line += ch+next; i++; blockComment=true; continue; }
+            if (ch === "{") { line=line.trimEnd(); line += " {"; flush(); depth++; continue; }
+            if (ch === "}") { flush(); depth=Math.max(0,depth-1); line="}"; if (next !== ";" && next !== "," && next !== ")" && next !== "]") flush(); continue; }
+            if (ch === ";") { line += ch; flush(); continue; }
+            if (ch === "\n" || ch === "\r") { flush(); continue; }
+            line += ch;
+          }
+          flush(); return out.trimEnd() + "\n";
+        };
+        let formatted = source;
+        if (language === "html") formatted = formatHtml(source);
+        else if (["css","js","javascript","c","cpp"].includes(language)) formatted = formatBraces(source);
+        else { showToast("Formatting is not supported for this file type."); return; }
+        if (formatted !== source) {
+          if (codeMirror && typeof codeMirror.setValue === "function") {
+            const cursorIndex = Math.min(source.length, codeMirror.indexFromPos ? codeMirror.indexFromPos(codeMirror.getCursor()) : source.length);
+            codeMirror.setValue(formatted);
+            if (codeMirror.posFromIndex) codeMirror.setCursor(codeMirror.posFromIndex(Math.min(formatted.length, cursorIndex)));
+          } else elements.editor.value = formatted;
+          saveEditorValue();
         }
-        showToast("A formatter is not available for this file type.");
+        showToast("Formatted " + (language === "js" ? "JavaScript" : language.toUpperCase()) + " code.");
       }
 
       function friendlyAuthError(error) {

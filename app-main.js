@@ -351,7 +351,8 @@ button.addEventListener("click", () => {
                     cm.replaceRange(insertion, from, to, "complete");
                     const isImageTag = /^<?img\b/i.test(insertion);
                     const isPairedTag = isHtmlTagSuggestion && !isImageTag && !/^(?:<)?(?:area|base|br|col|embed|hr|input|link|meta|source|track|wbr)>?$/i.test(insertion);
-                    const cursorOffset = isImageTag ? insertion.indexOf('src="') + 5 : isPairedTag && insertion.includes("\n") ? insertion.indexOf("\n") + 3 : isPairedTag ? insertion.indexOf(">") + 1 : insertion.length;
+                    const innerIndent = (cm.getLine(cursor.line).match(/^\s*/)||[""])[0] + "  ";
+                    const cursorOffset = isImageTag ? insertion.indexOf('src="') + 5 : isPairedTag && insertion.includes("\n") ? insertion.indexOf("\n") + 1 + innerIndent.length : isPairedTag ? insertion.indexOf(">") + 1 : insertion.length;
                     cm.setCursor(cm.posFromIndex(start + Math.max(0, cursorOffset)));
                   }
                 };

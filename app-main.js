@@ -330,10 +330,16 @@ button.addEventListener("click", () => {
                   const voidTags = ["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"];
                   if (word.toLowerCase() === "img") {
                     text = prefixAlreadyHasBracket ? 'img src="" alt="">' : '<img src="" alt="">';
+                  } else if (voidTags.includes(word)) {
+                    text = prefixAlreadyHasBracket ? word + ">" : "<" + word + ">";
                   } else {
-                    text = voidTags.includes(word)
-                      ? (prefixAlreadyHasBracket ? word + ">" : "<" + word + ">")
-                      : (prefixAlreadyHasBracket ? word + ">\\n  \\n</" + word + ">" : "<" + word + ">\\n  \\n</" + word + ">");
+                    const currentLine = cm.getLine(cursor.line);
+                    const prefixBeforeToken = before.slice(0, Math.max(0, before.length-token.length-(prefixAlreadyHasBracket ? 1 : 0)));
+                    const suffixAfterCursor = currentLine.slice(cursor.ch);
+                    const standalone = /^\s*$/.test(prefixBeforeToken) && /^\s*$/.test(suffixAfterCursor);
+                    const indent = (currentLine.match(/^\s*/)||[""])[0];
+                    const opening = prefixAlreadyHasBracket ? word + ">" : "<" + word + ">";
+                    text = standalone ? opening + "\n" + indent + "  \n" + indent + "</" + word + ">" : opening + "</" + word + ">";
                   }
                 }
                 return {
@@ -345,9 +351,8 @@ button.addEventListener("click", () => {
                     cm.replaceRange(insertion, from, to, "complete");
                     const isImageTag = /^<?img\b/i.test(insertion);
                     const isPairedTag = isHtmlTagSuggestion && !isImageTag && !/^(?:<)?(?:area|base|br|col|embed|hr|input|link|meta|source|track|wbr)>?$/i.test(insertion);
-                    const cursorOffset = isImageTag ? insertion.indexOf('src="') + 5 : isPairedTag ? insertion.indexOf("\n") + 3 : insertion.length;
+                    const cursorOffset = isImageTag ? insertion.indexOf('src="') + 5 : isPairedTag && insertion.includes("\n") ? insertion.indexOf("\n") + 3 : isPairedTag ? insertion.indexOf(">") + 1 : insertion.length;
                     cm.setCursor(cm.posFromIndex(start + Math.max(0, cursorOffset)));
-                    cm.setCursor(cm.posFromIndex(start + (isPairedTag ? insertion.indexOf("\n") + 3 : insertion.length)));
                   }
                 };
               });
@@ -356,25 +361,28 @@ button.addEventListener("click", () => {
           codeMirror.on("keydown", (cm,event) => {
             const file = (elements.editor.dataset.file || currentProject()?.activeFile || "").toLowerCase();
             if (event.key === "Enter" && !event.shiftKey && /\.html?$/i.test(file) && !cm.somethingSelected()) {
-              const cursor = cm.getCursor(), line = cm.getLine(cursor.line), before = line.slice(0,cursor.ch);
+              const cursor = cm.getCursor(), line = cm.getLine(cursor.line), before = line.slice(0,cursor.ch), after = line.slice(cursor.ch);
               const match = before.match(/(?:^|\s)((?:[A-Za-z][\w:-]*)?(?:[.#][\w-]+)+(?:\s+[A-Za-z][\w:-]*)?(?:\*\d+)?)$/);
               if (match) {
-                const abbreviation = match[1], parts = abbreviation.split(/\s+/);
+                const abbreviation = match[1], abbreviationStart = before.length - abbreviation.length;
+                const parts = abbreviation.split(/\s+/);
                 const parsed = parts[0].replace(/\*\d+$/,"").match(/^([A-Za-z][\w:-]*)?((?:[.#][\w-]+)+)$/);
                 if (parsed) {
                   const tag = parts[1] || parsed[1] || "div", selectors = parsed[2];
                   const id = (selectors.match(/#([\w-]+)/)||[])[1];
                   const classes = [...selectors.matchAll(/\.([\w-]+)/g)].map(x=>x[1]);
                   const attrs = (id?' id="'+id+'"':"") + (classes.length?' class="'+classes.join(" ")+'"':"");
-                  const n = Math.max(1,Math.min(50,Number((abbreviation.match(/\*(\d+)$/)||[])[1]||1)));
+                  const count = Math.max(1,Math.min(50,Number((abbreviation.match(/\*(\d+)$/)||[])[1]||1)));
                   const voidTags = new Set(["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"]);
                   const indent = (line.match(/^\s*/)||[""])[0];
+                  const standalone = /^\s*$/.test(before.slice(0,abbreviationStart)) && /^\s*$/.test(after);
                   let block, offset;
                   if(tag.toLowerCase()==="img"){block='<img'+attrs+' src="" alt="">';offset=block.indexOf('src="')+5;}
                   else if(voidTags.has(tag.toLowerCase())){block="<"+tag+attrs+">";offset=block.length;}
-                  else{block="<"+tag+attrs+">\n"+indent+"  \n"+indent+"</"+tag+">";offset=block.indexOf("\n")+1+indent.length+2;}
-                  const expanded=Array.from({length:n},()=>block).join("\n"+indent);
-                  const from={line:cursor.line,ch:cursor.ch-abbreviation.length}, start=cm.indexFromPos(from);
+                  else if(standalone){block="<"+tag+attrs+">\n"+indent+"  \n"+indent+"</"+tag+">";offset=block.indexOf("\n")+1+indent.length+2;}
+                  else{block="<"+tag+attrs+"></"+tag+">";offset=("<"+tag+attrs+">").length;}
+                  const expanded=Array.from({length:count},()=>block).join("\n"+indent);
+                  const from={line:cursor.line,ch:abbreviationStart}, start=cm.indexFromPos(from);
                   cm.replaceRange(expanded,from,cursor,"+input"); cm.setCursor(cm.posFromIndex(start+offset));
                   event.preventDefault();event.stopPropagation();return;
                 }

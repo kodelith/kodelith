@@ -281,7 +281,7 @@ button.addEventListener("click", () => {
           wrapper.appendChild(ghostPreview);
           if (!document.getElementById("kodelith-hint-preview-style")) {
             const style=document.createElement("style");style.id="kodelith-hint-preview-style";
-            style.textContent=".kodelith-hint-item{display:flex;gap:12px;align-items:center}.kodelith-hint-preview{opacity:.42;font-family:monospace;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px}.kodelith-hint-label{font-weight:600}.kodelith-inline-ghost{position:absolute;z-index:8;pointer-events:none;white-space:pre;overflow:visible;color:var(--editor-foreground, currentColor);opacity:.30;font:inherit;line-height:inherit;tab-size:2;text-shadow:none;max-width:calc(100% - 12px)}.kodelith-inline-ghost[hidden]{display:none}.CodeMirror .cm-tag{color:#800000!important}.CodeMirror .cm-bracket{color:#555!important}.CodeMirror .cm-attribute{color:#e06c00!important}.CodeMirror .cm-string{color:#a31515!important}.CodeMirror .cm-comment{color:#008000!important;font-style:italic}.CodeMirror .cm-keyword{color:#0000ff!important;font-weight:600}.CodeMirror .cm-number,.CodeMirror .cm-atom{color:#098658!important}.CodeMirror .cm-def,.CodeMirror .cm-variable-2,.CodeMirror .cm-builtin{color:#795e26!important}.CodeMirror .cm-property{color:#0451a5!important}.CodeMirror .cm-operator{color:#383838!important}.CodeMirror .cm-meta{color:#af00db!important}.dark-theme .CodeMirror .cm-tag{color:#569cd6!important}.dark-theme .CodeMirror .cm-bracket{color:#d4d4d4!important}.dark-theme .CodeMirror .cm-attribute{color:#9cdcfe!important}.dark-theme .CodeMirror .cm-string{color:#ce9178!important}.dark-theme .CodeMirror .cm-comment{color:#6a9955!important}.dark-theme .CodeMirror .cm-keyword{color:#c586c0!important}.dark-theme .CodeMirror .cm-number,.dark-theme .CodeMirror .cm-atom{color:#b5cea8!important}.dark-theme .CodeMirror .cm-def,.dark-theme .CodeMirror .cm-variable-2,.dark-theme .CodeMirror .cm-builtin{color:#dcdcaa!important}.dark-theme .CodeMirror .cm-property{color:#9cdcfe!important}.dark-theme .CodeMirror .cm-operator{color:#d4d4d4!important}.dark-theme .CodeMirror .cm-meta{color:#c586c0!important}";
+            style.textContent=".kodelith-hint-item{display:flex;gap:12px;align-items:center}.kodelith-hint-preview{opacity:.42;font-family:monospace;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px}.kodelith-hint-label{font-weight:600}.kodelith-inline-ghost{position:fixed;z-index:1000;pointer-events:none;white-space:pre;overflow:visible;color:var(--editor-foreground, currentColor);opacity:.30;font:inherit;line-height:inherit;tab-size:2;text-shadow:none;max-width:calc(100% - 12px)}.kodelith-inline-ghost[hidden]{display:none}.CodeMirror .cm-tag{color:#800000!important}.CodeMirror .cm-bracket{color:#555!important}.CodeMirror .cm-attribute{color:#e06c00!important}.CodeMirror .cm-string{color:#a31515!important}.CodeMirror .cm-comment{color:#008000!important;font-style:italic}.CodeMirror .cm-keyword{color:#0000ff!important;font-weight:600}.CodeMirror .cm-number,.CodeMirror .cm-atom{color:#098658!important}.CodeMirror .cm-def,.CodeMirror .cm-variable-2,.CodeMirror .cm-builtin{color:#795e26!important}.CodeMirror .cm-property{color:#0451a5!important}.CodeMirror .cm-operator{color:#383838!important}.CodeMirror .cm-meta{color:#af00db!important}.dark-theme .CodeMirror .cm-tag{color:#569cd6!important}.dark-theme .CodeMirror .cm-bracket{color:#d4d4d4!important}.dark-theme .CodeMirror .cm-attribute{color:#9cdcfe!important}.dark-theme .CodeMirror .cm-string{color:#ce9178!important}.dark-theme .CodeMirror .cm-comment{color:#6a9955!important}.dark-theme .CodeMirror .cm-keyword{color:#c586c0!important}.dark-theme .CodeMirror .cm-number,.dark-theme .CodeMirror .cm-atom{color:#b5cea8!important}.dark-theme .CodeMirror .cm-def,.dark-theme .CodeMirror .cm-variable-2,.dark-theme .CodeMirror .cm-builtin{color:#dcdcaa!important}.dark-theme .CodeMirror .cm-property{color:#9cdcfe!important}.dark-theme .CodeMirror .cm-operator{color:#d4d4d4!important}.dark-theme .CodeMirror .cm-meta{color:#c586c0!important}";
             document.head.appendChild(style);
           }
 
@@ -443,14 +443,15 @@ button.addEventListener("click", () => {
               if(result?.list?.length) preview=String(result.list[0].text||"");
             }
             if(!preview){hideGhostPreview();return;}
-            // Use window coordinates converted against the actual wrapper rectangle.
-            // CodeMirror's "local" coordinates can be relative to its scroller/content
-            // area, which shifts ghost text left by the gutter width in some layouts.
-            const coords=codeMirror.cursorCoords(cursor,"window");
-            const wrapperRect=wrapper.getBoundingClientRect();
+            // Anchor the ghost to CodeMirror's actual rendered caret element.
+            // This avoids coordinate-origin differences between Safari, the gutter,
+            // and CodeMirror's scroller.
+            const caret=wrapper.querySelector(".CodeMirror-cursor");
+            if(!caret){hideGhostPreview();return;}
+            const caretRect=caret.getBoundingClientRect();
             ghostPreview.textContent=preview;
-            ghostPreview.style.left=Math.max(0,coords.left-wrapperRect.left)+"px";
-            ghostPreview.style.top=Math.max(0,coords.top-wrapperRect.top)+"px";
+            ghostPreview.style.left=caretRect.left+"px";
+            ghostPreview.style.top=caretRect.top+"px";
             ghostPreview.style.fontSize=getComputedStyle(wrapper).fontSize;
             ghostPreview.style.lineHeight=getComputedStyle(wrapper).lineHeight;
             ghostPreview.hidden=false;

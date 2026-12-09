@@ -1,5 +1,5 @@
-const CACHE_NAME = "kodelith-shell-v7";
-const STATIC_CACHE = "kodelith-assets-v7";
+const CACHE_NAME = "kodelith-shell-v8";
+const STATIC_CACHE = "kodelith-assets-v8";
 
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
@@ -58,12 +58,23 @@ self.addEventListener("fetch", event => {
       return response;
     }).catch(() => null);
 
-    // Always check the network first for JavaScript. Serving an old app/editor
-    // bundle from cache can leave the page running mismatched code after deploy.
-    if (isScript) {
+    // Keep same-origin application code network-first so deployments update safely.
+    // Third-party libraries (CodeMirror modules) are cache-first with background
+    // refresh, so repeat visits and slow/offline connections can start the editor fast.
+    if (isScript && url.origin === self.location.origin) {
       return (await network) || cached || new Response("", {
         status: 504,
         statusText: "Offline script unavailable"
+      });
+    }
+    if (isScript && cached) {
+      event.waitUntil(network);
+      return cached;
+    }
+    if (isScript) {
+      return (await network) || new Response("", {
+        status: 504,
+        statusText: "Offline dependency unavailable"
       });
     }
 

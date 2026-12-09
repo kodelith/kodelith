@@ -2108,6 +2108,23 @@ async function sendAiMessage(event) {
         currentPreviewFile = fileName;
         project.previewFile = fileName;
         let html = files[fileName];
+        // Prioritize the first visible preview images and defer the rest. This keeps
+        // large galleries from competing with the editor and above-the-fold content
+        // on slow connections. Native browser loading preserves normal image URLs.
+        let previewImageIndex = 0;
+        html = html.replace(/<img\b[^>]*>/gi, tag => {
+          const index = previewImageIndex++;
+          if (!/\bdecoding\s*=/.test(tag)) tag = tag.replace(/\s*\/?>$/, ' decoding="async">');
+          if (!/\bloading\s*=/.test(tag)) {
+            const loading = index < 2 ? 'eager' : 'lazy';
+            tag = tag.replace(/\s*\/?>$/, ' loading="' + loading + '">');
+          }
+          if (!/\bfetchpriority\s*=/.test(tag)) {
+            const priority = index === 0 ? 'high' : index < 2 ? 'auto' : 'low';
+            tag = tag.replace(/\s*\/?>$/, ' fetchpriority="' + priority + '">');
+          }
+          return tag;
+        });
         elements.previewUrl.textContent = "kodelith://preview/" + fileName; updatePreviewAddress();
         const linkedStyles = [];
         const linkedScripts = [];

@@ -353,7 +353,13 @@ button.addEventListener("click", () => {
                     const isPairedTag = isHtmlTagSuggestion && !isImageTag && !/^(?:<)?(?:area|base|br|col|embed|hr|input|link|meta|source|track|wbr)>?$/i.test(insertion);
                     const innerIndent = (cm.getLine(cursor.line).match(/^\s*/)||[""])[0] + "  ";
                     const cursorOffset = isImageTag ? insertion.indexOf('src="') + 5 : isPairedTag && insertion.includes("\n") ? insertion.indexOf("\n") + 1 + innerIndent.length : isPairedTag ? insertion.indexOf(">") + 1 : insertion.length;
-                    cm.setCursor(cm.posFromIndex(start + Math.max(0, cursorOffset)));
+                    if (isPairedTag && insertion.includes("\n")) {
+                      const startPos = cm.posFromIndex(start);
+                      const lineIndent = (cm.getLine(startPos.line).match(/^\s*/)||[""])[0];
+                      cm.setCursor({line:startPos.line+1,ch:lineIndent.length+2});
+                    } else {
+                      cm.setCursor(cm.posFromIndex(start + Math.max(0, cursorOffset)));
+                    }
                   }
                 };
               });

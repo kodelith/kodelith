@@ -273,6 +273,11 @@ button.addEventListener("click", () => {
             dragDrop: true
           });
           const wrapper = codeMirror.getWrapperElement();
+          if (!document.getElementById("kodelith-hint-preview-style")) {
+            const style=document.createElement("style");style.id="kodelith-hint-preview-style";
+            style.textContent=".kodelith-hint-item{display:flex;gap:12px;align-items:center}.kodelith-hint-preview{opacity:.42;font-family:monospace;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px}.kodelith-hint-label{font-weight:600}";
+            document.head.appendChild(style);
+          }
 
           // Context-aware Kodelith autocomplete for HTML, CSS and JavaScript.
           const kodelithHints = {
@@ -352,7 +357,10 @@ button.addEventListener("click", () => {
                     const isImageTag = /^<?img\b/i.test(insertion);
                     const isPairedTag = isHtmlTagSuggestion && !isImageTag && !/^(?:<)?(?:area|base|br|col|embed|hr|input|link|meta|source|track|wbr)>?$/i.test(insertion);
                     const innerIndent = (cm.getLine(cursor.line).match(/^\s*/)||[""])[0] + "  ";
-                    const cursorOffset = isImageTag ? insertion.indexOf('src="') + 5 : isPairedTag && insertion.includes("\n") ? insertion.indexOf("\n") + 1 + innerIndent.length : isPairedTag ? insertion.indexOf(">") + 1 : insertion.length;
+                    const namedValue = insertion.indexOf('name="');
+                    const genericValue = /^(?:name|type|size|id|class|value|placeholder|action|method|enctype)=""/.test(insertion);
+                    const attrQuote = insertion.match(/(?:name|type|size|id|class|value|placeholder|action|method|enctype)=""/);
+                    const cursorOffset = isImageTag ? insertion.indexOf('src="') + 5 : namedValue >= 0 ? namedValue + 6 : genericValue && attrQuote ? insertion.indexOf(attrQuote[0]) + attrQuote[0].indexOf('"') + 1 : isPairedTag && insertion.includes("\n") ? insertion.indexOf("\n") + 1 + innerIndent.length : isPairedTag ? insertion.indexOf(">") + 1 : insertion.length;
                     if (isPairedTag && insertion.includes("\n")) {
                       const startPos = cm.posFromIndex(start);
                       const lineIndent = (cm.getLine(startPos.line).match(/^\s*/)||[""])[0];
@@ -400,7 +408,7 @@ button.addEventListener("click", () => {
           codeMirror.on("inputRead", (cm,change) => {
             if (!window.CodeMirror?.showHint || !change || change.origin !== "+input") return;
             const before = cm.getLine(cm.getCursor().line).slice(0,cm.getCursor().ch);
-            if (/[A-Za-z_$<>.:-]$/.test(before)) window.CodeMirror.showHint(cm,getKodelithHints,{completeSingle:false,closeOnUnfocus:true,alignWithWord:true});
+            if (/[A-Za-z_$<>.:-]$/.test(before)) window.CodeMirror.showHint(cm,getKodelithHints,{completeSingle:false,closeOnUnfocus:true,alignWithWord:true,render:(item,data,selected)=>{const label=document.createElement("span");label.className="kodelith-hint-label";label.textContent=data.displayText||data.text||"";item.appendChild(label);const preview=document.createElement("span");preview.className="kodelith-hint-preview";preview.textContent=String(data.text||"").replace(/\n/g," ↵ ");item.appendChild(preview);}});
           });
 
           // VS Code-style multi-cursor: Option/Alt-click adds a cursor.

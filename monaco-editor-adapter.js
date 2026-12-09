@@ -298,9 +298,15 @@
                 } else if (voidTags.has(label.toLowerCase())) {
                   insertText = bracketAlreadyTyped ? label + ">" : "<" + label + ">";
                 } else {
-                  insertText = optimized
-                    ? (bracketAlreadyTyped ? label + ">\n  $0\n</" + label + ">" : "<" + label + ">\n  $0\n</" + label + ">")
-                    : (bracketAlreadyTyped ? label + ">$0</" + label + ">" : "<" + label + ">$0</" + label + ">");
+                  const linePrefix = line.slice(0, position.column - 1);
+                  const lineSuffix = line.slice(position.column - 1);
+                  const abbreviationStart = bracketAlreadyTyped ? fromColumn - 1 : fromColumn;
+                  const standalone = /^\s*$/.test(line.slice(0, abbreviationStart - 1)) && /^\s*$/.test(lineSuffix);
+                  const indent = (line.match(/^\s*/) || [""])[0];
+                  const opening = bracketAlreadyTyped ? label + ">" : "<" + label + ">";
+                  insertText = optimized && standalone
+                    ? opening + "\n" + indent + "  $0\n" + indent + "</" + label + ">"
+                    : opening + "$0</" + label + ">";
                 }
               }
               return {
@@ -318,22 +324,26 @@
       this.editor.onKeyDown(event => {
         const model = this.editor.getModel();
         if (event.keyCode === monaco.KeyCode.Enter && model.getLanguageId() === "html") {
-          const selection=this.editor.getSelection(), position=this.editor.getPosition(), line=model.getLineContent(position.lineNumber), before=line.slice(0,position.column-1);
+          const selection=this.editor.getSelection(), position=this.editor.getPosition(), line=model.getLineContent(position.lineNumber);
+          const before=line.slice(0,position.column-1), after=line.slice(position.column-1);
           const match=selection&&selection.isEmpty()&&before.match(/(?:^|\s)((?:[A-Za-z][\w:-]*)?(?:[.#][\w-]+)+(?:\s+[A-Za-z][\w:-]*)?(?:\*\d+)?)$/);
           if(match){
-            const abbreviation=match[1],parts=abbreviation.split(/\s+/);
+            const abbreviation=match[1], abbreviationStart=before.length-abbreviation.length, parts=abbreviation.split(/\s+/);
             const parsed=parts[0].replace(/\*\d+$/,"").match(/^([A-Za-z][\w:-]*)?((?:[.#][\w-]+)+)$/);
             if(parsed){
               const tag=parts[1]||parsed[1]||"div",selectors=parsed[2],id=(selectors.match(/#([\w-]+)/)||[])[1];
               const classes=[...selectors.matchAll(/\.([\w-]+)/g)].map(x=>x[1]);
               const attrs=(id?' id="'+id+'"':"")+(classes.length?' class="'+classes.join(" ")+'"':"");
-              const n=Math.max(1,Math.min(50,Number((abbreviation.match(/\*(\d+)$/)||[])[1]||1)));
+              const count=Math.max(1,Math.min(50,Number((abbreviation.match(/\*(\d+)$/)||[])[1]||1)));
               const voidTags=new Set(["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"]);
-              const indent=(line.match(/^\s*/)||[""])[0];let block,offset;
+              const indent=(line.match(/^\s*/)||[""])[0];
+              const standalone=/^\s*$/.test(before.slice(0,abbreviationStart))&&/^\s*$/.test(after);
+              let block,offset;
               if(tag.toLowerCase()==="img"){block='<img'+attrs+' src="" alt="">';offset=block.indexOf('src="')+5;}
               else if(voidTags.has(tag.toLowerCase())){block="<"+tag+attrs+">";offset=block.length;}
-              else{block="<"+tag+attrs+">\n"+indent+"  \n"+indent+"</"+tag+">";offset=block.indexOf("\n")+1+indent.length+2;}
-              const expanded=Array.from({length:n},()=>block).join("\n"+indent),startColumn=position.column-abbreviation.length;
+              else if(standalone){block="<"+tag+attrs+">\n"+indent+"  \n"+indent+"</"+tag+">";offset=block.indexOf("\n")+1+indent.length+2;}
+              else{block="<"+tag+attrs+"></"+tag+">";offset=("<"+tag+attrs+">").length;}
+              const expanded=Array.from({length:count},()=>block).join("\n"+indent),startColumn=position.column-abbreviation.length;
               const startOffset=model.getOffsetAt({lineNumber:position.lineNumber,column:startColumn});
               this.editor.executeEdits("kodelith-emmet-enter",[{range:new monaco.Range(position.lineNumber,startColumn,position.lineNumber,position.column),text:expanded,forceMoveMarkers:true}]);
               this.editor.setPosition(model.getPositionAt(startOffset+offset));event.preventDefault();event.stopPropagation();return;

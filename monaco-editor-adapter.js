@@ -198,11 +198,21 @@
                 detail = "HTML attribute";
               } else {
                 const tag = before.match(/<([a-z][a-z0-9-]*)?$/i);
-                if (!tag || before.endsWith("</")) return { suggestions: [] };
-                prefix = (tag[1]||"").toLowerCase();
-                fromColumn = position.column - prefix.length;
-                candidates = htmlTags;
-                detail = "HTML element";
+                if (tag && !before.endsWith("</")) {
+                  prefix = (tag[1]||"").toLowerCase();
+                  fromColumn = position.column - prefix.length;
+                  candidates = htmlTags;
+                  detail = "HTML element";
+                } else if (!/<[^>]*$/.test(before)) {
+                  // Also offer common HTML elements when the user types a tag
+                  // name directly (for example "d" -> "div"), like VS Code.
+                  prefix = word.word.toLowerCase();
+                  fromColumn = word.startColumn;
+                  candidates = htmlTags;
+                  detail = "HTML element";
+                } else {
+                  return { suggestions: [] };
+                }
               }
             } else if (language === "css") {
               const colon = before.match(/([a-z-]+)\s*:\s*([a-z-]*)$/i);

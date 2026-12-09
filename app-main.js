@@ -309,13 +309,21 @@ button.addEventListener("click", () => {
             }
             if (!token && !/[<.]$/.test(before)) return null;
             const unique = [...new Set(words.filter(Boolean))];
+            const popularHtmlTags = ["div","p","span","a","img","button","h1","h2","h3","section","header","footer","nav","main","ul","li","input","form","label","article","br","strong","script","style"];
+            const isHtmlTagSuggestion = language === "html" && (/<[a-z]*$/i.test(before) || !/<[^>]*$/.test(before));
             const matches = unique.filter(word => word.toLowerCase().startsWith(token.toLowerCase()))
-              .sort((a,b) => (a.length-b.length) || a.localeCompare(b)).slice(0,50)
+              .sort((a,b) => {
+                if (isHtmlTagSuggestion) {
+                  const ai = popularHtmlTags.indexOf(a.toLowerCase()), bi = popularHtmlTags.indexOf(b.toLowerCase());
+                  if (ai !== bi) return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
+                }
+                return (a.length-b.length) || a.localeCompare(b);
+              }).slice(0,50)
               .map(word => {
                 let text = word;
-                if (language === "html" && /<[a-z]*$/i.test(before)) {
+                if (isHtmlTagSuggestion) {
                   const voidTags = ["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"];
-                  text = voidTags.includes(word) ? word + ">" : word + ">\n  \n</" + word + ">";
+                  text = voidTags.includes(word) ? "<" + word + ">" : "<" + word + ">\n  \n</" + word + ">";
                 }
                 return {text, displayText:word, className:"kodelith-hint-item"};
               });

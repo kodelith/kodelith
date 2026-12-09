@@ -3637,6 +3637,25 @@ async function sendAiMessage(event) {
         elements.editor.dataset.file="";render();scheduleSave();buildPreview();
       }
 
+      // Capture right-clicks centrally so Explorer actions survive row re-renders
+      // and nested buttons/icons cannot swallow the contextmenu event.
+      document.addEventListener("contextmenu", event => {
+        const fileRow = event.target.closest?.(".file-row");
+        const projectRow = event.target.closest?.(".project-row");
+        const folderRow = event.target.closest?.(".explorer-folder-row");
+        if (fileRow) {
+          const file = fileRow.querySelector(".file-name")?.title || fileRow.title;
+          if (file) { event.preventDefault(); event.stopPropagation(); showFileContextMenu(event.clientX,event.clientY,file); }
+        } else if (projectRow) {
+          const index = [...elements.projectsList.children].indexOf(projectRow);
+          const projectId = Object.keys(state.projects)[index];
+          if (projectId) { event.preventDefault(); event.stopPropagation(); showProjectContextMenu(event.clientX,event.clientY,projectId); }
+        } else if (folderRow) {
+          const folderPath = folderRow.title;
+          if (folderPath) { event.preventDefault(); event.stopPropagation(); showExplorerFolderMenu(event.clientX,event.clientY,folderPath); }
+        }
+      }, true);
+
       function showProjectContextMenu(x,y,projectId) {
         const old=document.getElementById("projectContextMenu");if(old)old.remove();
         const p=state.projects[projectId];if(!p)return;

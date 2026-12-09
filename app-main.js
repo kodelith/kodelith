@@ -287,7 +287,7 @@ button.addEventListener("click", () => {
             const cursor = cm.getCursor();
             const before = cm.getLine(cursor.line).slice(0, cursor.ch);
             const file = (elements.editor.dataset.file || currentProject()?.activeFile || "").toLowerCase();
-            const language = /\.css$/i.test(file) ? "css" : /\.(js|mjs|cjs|ts|tsx|jsx)$/i.test(file) ? "javascript" : "html";
+            const language = /\.css$/i.test(file) ? "css" : /\.(js|mjs|cjs|ts|tsx|jsx)$/i.test(file) ? "javascript" : /\.(c|h|cc|cpp|cxx|hpp)$/i.test(file) ? "c" : "html";
             let token = "";
             let words = [];
             if (language === "html") {
@@ -304,6 +304,10 @@ button.addEventListener("click", () => {
               if (value) { token = value[2]; words = kodelithHints.cssValues.split(/\s+/); }
               else if (property) { token = property[1]; words = kodelithHints.cssProps.split(/\s+/); }
               else if (word) { token = word[0]; words = (kodelithHints.cssProps + " " + kodelithHints.cssValues).split(/\s+/); }
+            } else if (language === "c") {
+              const word = before.match(/[A-Za-z_][\w]*$/);
+              const cWords = "auto break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while _Bool _Complex _Imaginary alignas alignof bool true false NULL size_t ptrdiff_t FILE EOF stdin stdout stderr printf fprintf sprintf snprintf scanf fscanf sscanf getchar putchar puts fputs fopen fclose fread fwrite malloc calloc realloc free memset memcpy memmove memcmp strlen strcmp strncmp strcpy strncpy strcat strchr strstr perror exit EXIT_SUCCESS EXIT_FAILURE assert qsort bsearch time clock sqrt pow abs fabs rand srand";
+              if (word) { token = word[0]; words = cWords.split(/\s+/); }
             } else {
               const word = before.match(/[A-Za-z_$][\w$]*$/);
               if (word) { token = word[0]; words = (kodelithHints.jsWords + " console document window navigator localStorage sessionStorage fetch").split(/\s+/); }
@@ -4245,16 +4249,15 @@ async function sendAiMessage(event) {
       if (editorThemeSelect) {
         editorThemeSelect.value = selectedEditorTheme;
         if (codeMirror && typeof codeMirror.setTheme === "function") codeMirror.setTheme(selectedEditorTheme);
-        else editorThemeSelect.disabled = true;
+        else if (codeMirror && typeof codeMirror.setOption === "function") codeMirror.setOption("theme", selectedEditorTheme);
+        editorThemeSelect.disabled = false;
         editorThemeSelect.addEventListener("change", () => {
           const nextTheme = editorThemeSelect.value;
-          if (codeMirror && typeof codeMirror.setTheme === "function" && codeMirror.setTheme(nextTheme)) {
-            selectedEditorTheme = nextTheme;
-            setOrbitTheme(nextTheme);
-          } else {
-            editorThemeSelect.value = selectedEditorTheme;
-            showToast("Workspace themes require the Monaco editor to load.");
-          }
+          let applied = false;
+          if (codeMirror && typeof codeMirror.setTheme === "function") applied = codeMirror.setTheme(nextTheme) !== false;
+          else if (codeMirror && typeof codeMirror.setOption === "function") { codeMirror.setOption("theme", nextTheme); applied = true; }
+          if (applied) { selectedEditorTheme = nextTheme; setOrbitTheme(nextTheme); if (codeMirror && typeof codeMirror.refresh === "function") codeMirror.refresh(); }
+          else { editorThemeSelect.value = selectedEditorTheme; showToast("Editor theme could not be changed."); }
         });
       }
       window.__kodelithStartupStage = "registering project and editor handlers";

@@ -343,9 +343,9 @@ button.addEventListener("click", () => {
                     const insertion = completion.text;
                     const start = cm.indexFromPos(from);
                     cm.replaceRange(insertion, from, to, "complete");
-                    const isImageTag = /^<?img\\b/i.test(insertion);
+                    const isImageTag = /^<?img\b/i.test(insertion);
                     const isPairedTag = isHtmlTagSuggestion && !isImageTag && !/^(?:<)?(?:area|base|br|col|embed|hr|input|link|meta|source|track|wbr)>?$/i.test(insertion);
-                    const cursorOffset = isImageTag ? insertion.indexOf('src="') + 5 : isPairedTag ? insertion.indexOf("\\n") + 3 : insertion.length;
+                    const cursorOffset = isImageTag ? insertion.indexOf('src="') + 5 : isPairedTag ? insertion.indexOf("\n") + 3 : insertion.length;
                     cm.setCursor(cm.posFromIndex(start + Math.max(0, cursorOffset)));
                     cm.setCursor(cm.posFromIndex(start + (isPairedTag ? insertion.indexOf("\n") + 3 : insertion.length)));
                   }

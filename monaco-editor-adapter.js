@@ -319,21 +319,21 @@
         const model = this.editor.getModel();
         if (event.keyCode === monaco.KeyCode.Enter && model.getLanguageId() === "html") {
           const selection=this.editor.getSelection(), position=this.editor.getPosition(), line=model.getLineContent(position.lineNumber), before=line.slice(0,position.column-1);
-          const match=selection&&selection.isEmpty()&&before.match(/(?:^|\\s)((?:[A-Za-z][\\w:-]*)?(?:[.#][\\w-]+)+(?:\\s+[A-Za-z][\\w:-]*)?(?:\\*\\d+)?)$/);
+          const match=selection&&selection.isEmpty()&&before.match(/(?:^|\s)((?:[A-Za-z][\w:-]*)?(?:[.#][\w-]+)+(?:\s+[A-Za-z][\w:-]*)?(?:\*\d+)?)$/);
           if(match){
-            const abbreviation=match[1],parts=abbreviation.split(/\\s+/);
-            const parsed=parts[0].replace(/\\*\\d+$/,"").match(/^([A-Za-z][\\w:-]*)?((?:[.#][\\w-]+)+)$/);
+            const abbreviation=match[1],parts=abbreviation.split(/\s+/);
+            const parsed=parts[0].replace(/\*\d+$/,"").match(/^([A-Za-z][\w:-]*)?((?:[.#][\w-]+)+)$/);
             if(parsed){
-              const tag=parts[1]||parsed[1]||"div",selectors=parsed[2],id=(selectors.match(/#([\\w-]+)/)||[])[1];
-              const classes=[...selectors.matchAll(/\\.([\\w-]+)/g)].map(x=>x[1]);
+              const tag=parts[1]||parsed[1]||"div",selectors=parsed[2],id=(selectors.match(/#([\w-]+)/)||[])[1];
+              const classes=[...selectors.matchAll(/\.([\w-]+)/g)].map(x=>x[1]);
               const attrs=(id?' id="'+id+'"':"")+(classes.length?' class="'+classes.join(" ")+'"':"");
-              const n=Math.max(1,Math.min(50,Number((abbreviation.match(/\\*(\\d+)$/)||[])[1]||1)));
+              const n=Math.max(1,Math.min(50,Number((abbreviation.match(/\*(\d+)$/)||[])[1]||1)));
               const voidTags=new Set(["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"]);
-              const indent=(line.match(/^\\s*/)||[""])[0];let block,offset;
+              const indent=(line.match(/^\s*/)||[""])[0];let block,offset;
               if(tag.toLowerCase()==="img"){block='<img'+attrs+' src="" alt="">';offset=block.indexOf('src="')+5;}
               else if(voidTags.has(tag.toLowerCase())){block="<"+tag+attrs+">";offset=block.length;}
-              else{block="<"+tag+attrs+">\\n"+indent+"  \\n"+indent+"</"+tag+">";offset=block.indexOf("\\n")+1+indent.length+2;}
-              const expanded=Array.from({length:n},()=>block).join("\\n"+indent),startColumn=position.column-abbreviation.length;
+              else{block="<"+tag+attrs+">\n"+indent+"  \n"+indent+"</"+tag+">";offset=block.indexOf("\n")+1+indent.length+2;}
+              const expanded=Array.from({length:n},()=>block).join("\n"+indent),startColumn=position.column-abbreviation.length;
               const startOffset=model.getOffsetAt({lineNumber:position.lineNumber,column:startColumn});
               this.editor.executeEdits("kodelith-emmet-enter",[{range:new monaco.Range(position.lineNumber,startColumn,position.lineNumber,position.column),text:expanded,forceMoveMarkers:true}]);
               this.editor.setPosition(model.getPositionAt(startOffset+offset));event.preventDefault();event.stopPropagation();return;

@@ -273,15 +273,9 @@ button.addEventListener("click", () => {
             dragDrop: true
           });
           const wrapper = codeMirror.getWrapperElement();
-          // Inline ghost preview: shows the code Tab will insert at the caret without editing the document.
-          const ghostPreview = document.createElement("div");
-          ghostPreview.className = "kodelith-inline-ghost";
-          ghostPreview.setAttribute("aria-hidden", "true");
-          ghostPreview.hidden = true;
-          wrapper.appendChild(ghostPreview);
           if (!document.getElementById("kodelith-hint-preview-style")) {
             const style=document.createElement("style");style.id="kodelith-hint-preview-style";
-            style.textContent=".kodelith-hint-item{display:flex;gap:12px;align-items:center}.kodelith-hint-preview{opacity:.42;font-family:monospace;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px}.kodelith-hint-label{font-weight:600}.kodelith-inline-ghost{position:fixed;z-index:1000;pointer-events:none;white-space:pre;overflow:visible;color:var(--editor-foreground, currentColor);opacity:.30;font:inherit;line-height:inherit;tab-size:2;text-shadow:none;max-width:calc(100% - 12px)}.kodelith-inline-ghost[hidden]{display:none}.CodeMirror .cm-tag{color:#800000!important}.CodeMirror .cm-bracket{color:#555!important}.CodeMirror .cm-attribute{color:#e06c00!important}.CodeMirror .cm-string{color:#a31515!important}.CodeMirror .cm-comment{color:#008000!important;font-style:italic}.CodeMirror .cm-keyword{color:#0000ff!important;font-weight:600}.CodeMirror .cm-number,.CodeMirror .cm-atom{color:#098658!important}.CodeMirror .cm-def,.CodeMirror .cm-variable-2,.CodeMirror .cm-builtin{color:#795e26!important}.CodeMirror .cm-property{color:#0451a5!important}.CodeMirror .cm-operator{color:#383838!important}.CodeMirror .cm-meta{color:#af00db!important}.dark-theme .CodeMirror .cm-tag{color:#569cd6!important}.dark-theme .CodeMirror .cm-bracket{color:#d4d4d4!important}.dark-theme .CodeMirror .cm-attribute{color:#9cdcfe!important}.dark-theme .CodeMirror .cm-string{color:#ce9178!important}.dark-theme .CodeMirror .cm-comment{color:#6a9955!important}.dark-theme .CodeMirror .cm-keyword{color:#c586c0!important}.dark-theme .CodeMirror .cm-number,.dark-theme .CodeMirror .cm-atom{color:#b5cea8!important}.dark-theme .CodeMirror .cm-def,.dark-theme .CodeMirror .cm-variable-2,.dark-theme .CodeMirror .cm-builtin{color:#dcdcaa!important}.dark-theme .CodeMirror .cm-property{color:#9cdcfe!important}.dark-theme .CodeMirror .cm-operator{color:#d4d4d4!important}.dark-theme .CodeMirror .cm-meta{color:#c586c0!important}";
+            style.textContent=".kodelith-hint-item{display:flex;gap:12px;align-items:center}.kodelith-hint-preview{opacity:.42;font-family:monospace;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px}.kodelith-hint-label{font-weight:600}.CodeMirror .cm-tag{color:#800000!important}.CodeMirror .cm-bracket{color:#555!important}.CodeMirror .cm-attribute{color:#e06c00!important}.CodeMirror .cm-string{color:#a31515!important}.CodeMirror .cm-comment{color:#008000!important;font-style:italic}.CodeMirror .cm-keyword{color:#0000ff!important;font-weight:600}.CodeMirror .cm-number,.CodeMirror .cm-atom{color:#098658!important}.CodeMirror .cm-def,.CodeMirror .cm-variable-2,.CodeMirror .cm-builtin{color:#795e26!important}.CodeMirror .cm-property{color:#0451a5!important}.CodeMirror .cm-operator{color:#383838!important}.CodeMirror .cm-meta{color:#af00db!important}.dark-theme .CodeMirror .cm-tag{color:#569cd6!important}.dark-theme .CodeMirror .cm-bracket{color:#d4d4d4!important}.dark-theme .CodeMirror .cm-attribute{color:#9cdcfe!important}.dark-theme .CodeMirror .cm-string{color:#ce9178!important}.dark-theme .CodeMirror .cm-comment{color:#6a9955!important}.dark-theme .CodeMirror .cm-keyword{color:#c586c0!important}.dark-theme .CodeMirror .cm-number,.dark-theme .CodeMirror .cm-atom{color:#b5cea8!important}.dark-theme .CodeMirror .cm-def,.dark-theme .CodeMirror .cm-variable-2,.dark-theme .CodeMirror .cm-builtin{color:#dcdcaa!important}.dark-theme .CodeMirror .cm-property{color:#9cdcfe!important}.dark-theme .CodeMirror .cm-operator{color:#d4d4d4!important}.dark-theme .CodeMirror .cm-meta{color:#c586c0!important}";
             document.head.appendChild(style);
           }
 
@@ -411,63 +405,10 @@ button.addEventListener("click", () => {
             }
             if(event.key==="Tab"&&cm.state?.completionActive?.widget){event.preventDefault();event.stopPropagation();cm.state.completionActive.widget.pick();}
           });
-          const hideGhostPreview = () => { ghostPreview.hidden = true; ghostPreview.textContent = ""; };
-          const updateGhostPreview = () => {
-            const cursor=cmCursor();
-            function cmCursor(){return codeMirror.getCursor();}
-            const line=codeMirror.getLine(cursor.line)||"";
-            const before=line.slice(0,cursor.ch);
-            const file=(elements.editor.dataset.file||currentProject()?.activeFile||"").toLowerCase();
-            let preview="";
-            if (/\.html?$/i.test(file)) {
-              const emmet=before.match(/(?:^|\\s)((?:[A-Za-z][\\w:-]*)?(?:[.#][\\w-]+)+(?:\\s+[A-Za-z][\\w:-]*)?(?:\\*\\d+)?)$/);
-              if(emmet){
-                const abbreviation=emmet[1],parts=abbreviation.split(/\\s+/);
-                const parsed=parts[0].replace(/\\*\\d+$/,"").match(/^([A-Za-z][\\w:-]*)?((?:[.#][\\w-]+)+)$/);
-                if(parsed){
-                  const tag=parts[1]||parsed[1]||"div",selectors=parsed[2],id=(selectors.match(/#([\\w-]+)/)||[])[1];
-                  const classes=[...selectors.matchAll(/\\.([\\w-]+)/g)].map(x=>x[1]);
-                  const attrs=(id?' id="'+id+'"':"")+(classes.length?' class="'+classes.join(" ")+'"':"");
-                  const indent=(line.match(/^\\s*/)||[""])[0],standalone=/^\\s*$/.test(before.slice(0,before.length-abbreviation.length))&&/^\\s*$/.test(line.slice(cursor.ch));
-                  const voids=new Set(["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"]);
-                  if(tag.toLowerCase()==="img")preview='<img'+attrs+' src="" alt="">';
-                  else if(voids.has(tag.toLowerCase()))preview="<"+tag+attrs+">";
-                  else preview=standalone?"<"+tag+attrs+">\\n"+indent+"  \\n"+indent+"</"+tag+">":"<"+tag+attrs+"></"+tag+">";
-                  const count=Math.max(1,Math.min(50,Number((abbreviation.match(/\\*(\\d+)$/)||[])[1]||1)));
-                  preview=Array.from({length:count},()=>preview).join("\\n"+indent);
-                }
-              }
-            }
-            if(!preview){
-              const result=getKodelithHints(codeMirror);
-              if(result?.list?.length) preview=String(result.list[0].text||"");
-            }
-            if(!preview){hideGhostPreview();return;}
-            // Anchor the ghost to CodeMirror's actual rendered caret element.
-            // This avoids coordinate-origin differences between Safari, the gutter,
-            // and CodeMirror's scroller.
-            const caret=wrapper.querySelector(".CodeMirror-cursor");
-            if(!caret){hideGhostPreview();return;}
-            const caretRect=caret.getBoundingClientRect();
-            ghostPreview.textContent=preview;
-            ghostPreview.style.left=caretRect.left+"px";
-            ghostPreview.style.top=caretRect.top+"px";
-            ghostPreview.style.fontSize=getComputedStyle(wrapper).fontSize;
-            ghostPreview.style.lineHeight=getComputedStyle(wrapper).lineHeight;
-            ghostPreview.hidden=false;
-          };
           codeMirror.on("inputRead", (cm,change) => {
-            if (!window.CodeMirror?.showHint || !change || change.origin !== "+input") { updateGhostPreview(); return; }
+            if (!window.CodeMirror?.showHint || !change || change.origin !== "+input") return;
             const before = cm.getLine(cm.getCursor().line).slice(0,cm.getCursor().ch);
             if (/[A-Za-z_$<>.:-]$/.test(before)) window.CodeMirror.showHint(cm,getKodelithHints,{completeSingle:false,closeOnUnfocus:true,alignWithWord:true,render:(item,data,selected)=>{const label=document.createElement("span");label.className="kodelith-hint-label";label.textContent=data.displayText||data.text||"";item.appendChild(label);const preview=document.createElement("span");preview.className="kodelith-hint-preview";preview.textContent=String(data.text||"").replace(/\\n/g," ↵ ");item.appendChild(preview);}});
-            updateGhostPreview();
-          });
-          codeMirror.on("cursorActivity", updateGhostPreview);
-          codeMirror.on("blur", hideGhostPreview);
-          codeMirror.on("focus", updateGhostPreview);
-          codeMirror.on("scroll", hideGhostPreview);
-          codeMirror.on("keydown", (_cm,event) => {
-            if(event.key==="Tab"||event.key==="Escape"||event.key==="Enter") hideGhostPreview();
           });
 
           // VS Code-style multi-cursor: Option/Alt-click adds a cursor.

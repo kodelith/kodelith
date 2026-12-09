@@ -386,30 +386,32 @@
         }
 
         if (selection && selection.isEmpty()) {
-          const match = before.match(/(?:^|\s)([A-Za-z][\w:-]*)?((?:[.#][\w-]+)*)(?:\*(\d+))?$/);
-          if (match && (match[2] || match[3])) {
-            const abbreviation = match[0].trim();
-            const tag = match[1] || "div";
-            const selectors = match[2] || "";
-            const count = Math.max(1, Math.min(50, Number(match[3] || 1)));
-            const id = (selectors.match(/#([\w-]+)/) || [])[1];
-            const classes = [...selectors.matchAll(/\.([\w-]+)/g)].map(item => item[1]);
-            const attributes = (id ? ' id="' + id + '"' : "") + (classes.length ? ' class="' + classes.join(" ") + '"' : "");
-            const indent = (line.match(/^\s*/) || [""])[0];
-            const block = "<" + tag + attributes + ">\n" + indent + "  \n" + indent + "</" + tag + ">";
-            const expanded = Array.from({ length: count }, () => block).join("\n" + indent);
-            const startColumn = position.column - abbreviation.length;
-            const startOffset = model.getOffsetAt({ lineNumber: position.lineNumber, column: startColumn });
-            this.editor.executeEdits("kodelith-emmet", [{
-              range: new monaco.Range(position.lineNumber, startColumn, position.lineNumber, position.column),
-              text: expanded,
-              forceMoveMarkers: true
-            }]);
-            const firstInnerOffset = expanded.indexOf("\n") + 1 + indent.length + 2;
-            this.editor.setPosition(model.getPositionAt(startOffset + firstInnerOffset));
-            event.preventDefault();
-            event.stopPropagation();
-            return;
+          const match = before.match(/(?:^|\s)((?:[A-Za-z][\w:-]*)?(?:[.#][\w-]+)+(?:\s+[A-Za-z][\w:-]*)?(?:\*\d+)?)$/);
+          if (match) {
+            const abbreviation = match[1], abbreviationStart = before.length - abbreviation.length;
+            const parts = abbreviation.split(/\s+/);
+            const parsed = parts[0].replace(/\*\d+$/,"").match(/^([A-Za-z][\w:-]*)?((?:[.#][\w-]+)+)$/);
+            if (parsed) {
+              const tag = parts[1] || parsed[1] || "div", selectors = parsed[2];
+              const id = (selectors.match(/#([\w-]+)/)||[])[1];
+              const classes = [...selectors.matchAll(/\.([\w-]+)/g)].map(item=>item[1]);
+              const attributes = (id ? ' id="' + id + '"' : "") + (classes.length ? ' class="' + classes.join(" ") + '"' : "");
+              const count = Math.max(1,Math.min(50,Number((abbreviation.match(/\*(\d+)$/)||[])[1]||1)));
+              const voidTags = new Set(["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"]);
+              const indent = (line.match(/^\s*/)||[""])[0], after = line.slice(position.column-1);
+              const standalone = /^\s*$/.test(before.slice(0,abbreviationStart)) && /^\s*$/.test(after);
+              let block, offset;
+              if(tag.toLowerCase()==="img"){block='<img'+attributes+' src="" alt="">';offset=block.indexOf('src="')+5;}
+              else if(voidTags.has(tag.toLowerCase())){block="<"+tag+attributes+">";offset=block.length;}
+              else if(standalone){block="<"+tag+attributes+">\n"+indent+"  \n"+indent+"</"+tag+">";offset=block.indexOf("\n")+1+indent.length+2;}
+              else{block="<"+tag+attributes+"></"+tag+">";offset=("<"+tag+attributes+">").length;}
+              const expanded=Array.from({length:count},()=>block).join("\n"+indent);
+              const startColumn=position.column-abbreviation.length;
+              const startOffset=model.getOffsetAt({lineNumber:position.lineNumber,column:startColumn});
+              this.editor.executeEdits("kodelith-emmet-tab",[{range:new monaco.Range(position.lineNumber,startColumn,position.lineNumber,position.column),text:expanded,forceMoveMarkers:true}]);
+              this.editor.setPosition(model.getPositionAt(startOffset+offset));
+              event.preventDefault();event.stopPropagation();return;
+            }
           }
         }
 

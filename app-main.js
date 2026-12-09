@@ -328,9 +328,13 @@ button.addEventListener("click", () => {
                 const prefixAlreadyHasBracket = /<[a-z]*$/i.test(before);
                 if (isHtmlTagSuggestion) {
                   const voidTags = ["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"];
-                  text = voidTags.includes(word)
-                    ? (prefixAlreadyHasBracket ? word + ">" : "<" + word + ">")
-                    : (prefixAlreadyHasBracket ? word + ">\n  \n</" + word + ">" : "<" + word + ">\n  \n</" + word + ">");
+                  if (word.toLowerCase() === "img") {
+                    text = prefixAlreadyHasBracket ? 'img src="" alt="">' : '<img src="" alt="">';
+                  } else {
+                    text = voidTags.includes(word)
+                      ? (prefixAlreadyHasBracket ? word + ">" : "<" + word + ">")
+                      : (prefixAlreadyHasBracket ? word + ">\\n  \\n</" + word + ">" : "<" + word + ">\\n  \\n</" + word + ">");
+                  }
                 }
                 return {
                   text, displayText:word, className:"kodelith-hint-item",
@@ -339,7 +343,10 @@ button.addEventListener("click", () => {
                     const insertion = completion.text;
                     const start = cm.indexFromPos(from);
                     cm.replaceRange(insertion, from, to, "complete");
-                    const isPairedTag = isHtmlTagSuggestion && !/^(?:<)?(?:area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)>?$/i.test(insertion);
+                    const isImageTag = /^<?img\\b/i.test(insertion);
+                    const isPairedTag = isHtmlTagSuggestion && !isImageTag && !/^(?:<)?(?:area|base|br|col|embed|hr|input|link|meta|source|track|wbr)>?$/i.test(insertion);
+                    const cursorOffset = isImageTag ? insertion.indexOf('src="') + 5 : isPairedTag ? insertion.indexOf("\\n") + 3 : insertion.length;
+                    cm.setCursor(cm.posFromIndex(start + Math.max(0, cursorOffset)));
                     cm.setCursor(cm.posFromIndex(start + (isPairedTag ? insertion.indexOf("\n") + 3 : insertion.length)));
                   }
                 };
@@ -347,10 +354,33 @@ button.addEventListener("click", () => {
             return matches.length ? {list:matches, from:CodeMirror.Pos(cursor.line,cursor.ch-token.length), to:cursor} : null;
           };
           codeMirror.on("keydown", (cm,event) => {
-            if (event.key !== "Tab" || !cm.state?.completionActive?.widget) return;
-            event.preventDefault();
-            event.stopPropagation();
-            cm.state.completionActive.widget.pick();
+            const file = (elements.editor.dataset.file || currentProject()?.activeFile || "").toLowerCase();
+            if (event.key === "Enter" && !event.shiftKey && /\\.html?$/i.test(file) && !cm.somethingSelected()) {
+              const cursor = cm.getCursor(), line = cm.getLine(cursor.line), before = line.slice(0,cursor.ch);
+              const match = before.match(/(?:^|\\s)((?:[A-Za-z][\\w:-]*)?(?:[.#][\\w-]+)+(?:\\s+[A-Za-z][\\w:-]*)?(?:\\*\\d+)?)$/);
+              if (match) {
+                const abbreviation = match[1], parts = abbreviation.split(/\\s+/);
+                const parsed = parts[0].replace(/\\*\\d+$/,"").match(/^([A-Za-z][\\w:-]*)?((?:[.#][\\w-]+)+)$/);
+                if (parsed) {
+                  const tag = parts[1] || parsed[1] || "div", selectors = parsed[2];
+                  const id = (selectors.match(/#([\\w-]+)/)||[])[1];
+                  const classes = [...selectors.matchAll(/\\.([\\w-]+)/g)].map(x=>x[1]);
+                  const attrs = (id?' id="'+id+'"':"") + (classes.length?' class="'+classes.join(" ")+'"':"");
+                  const n = Math.max(1,Math.min(50,Number((abbreviation.match(/\\*(\\d+)$/)||[])[1]||1)));
+                  const voidTags = new Set(["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"]);
+                  const indent = (line.match(/^\\s*/)||[""])[0];
+                  let block, offset;
+                  if(tag.toLowerCase()==="img"){block='<img'+attrs+' src="" alt="">';offset=block.indexOf('src="')+5;}
+                  else if(voidTags.has(tag.toLowerCase())){block="<"+tag+attrs+">";offset=block.length;}
+                  else{block="<"+tag+attrs+">\\n"+indent+"  \\n"+indent+"</"+tag+">";offset=block.indexOf("\\n")+1+indent.length+2;}
+                  const expanded=Array.from({length:n},()=>block).join("\\n"+indent);
+                  const from={line:cursor.line,ch:cursor.ch-abbreviation.length}, start=cm.indexFromPos(from);
+                  cm.replaceRange(expanded,from,cursor,"+input"); cm.setCursor(cm.posFromIndex(start+offset));
+                  event.preventDefault();event.stopPropagation();return;
+                }
+              }
+            }
+            if(event.key==="Tab"&&cm.state?.completionActive?.widget){event.preventDefault();event.stopPropagation();cm.state.completionActive.widget.pick();}
           });
           codeMirror.on("inputRead", (cm,change) => {
             if (!window.CodeMirror?.showHint || !change || change.origin !== "+input") return;

@@ -1902,28 +1902,40 @@ async function sendAiMessage(event) {
             hue.value=String(Math.round(hsv.h));alpha.value=String(Math.round(hsv.a*100));
             preview.style.background=color;hex.value=color;button.style.setProperty("--css-swatch",format());
           };
+          const closePicker=()=>{
+            cssColorPickerOpen=false;panel.style.display="none";button.setAttribute("aria-expanded","false");
+            requestAnimationFrame(()=>renderCssColorDecorations(elements.editor.value));
+          };
           const commit=()=>{
             if(committed)return;committed=true;const color=format();
             if(codeMirror)codeMirror.replaceRange(color,codeMirror.posFromIndex(start),codeMirror.posFromIndex(end),"+css-color-picker");
             else elements.editor.setRangeText(color,start,end,"end");
-            cssColorPickerOpen=false;saveEditorValue();panel.style.display="none";button.setAttribute("aria-expanded","false");
-            requestAnimationFrame(()=>renderCssColorDecorations(elements.editor.value));
+            closePicker();saveEditorValue();
           };
           const setFromPoint=event=>{const r=sv.getBoundingClientRect();hsv.s=clamp((event.clientX-r.left)/r.width);hsv.v=1-clamp((event.clientY-r.top)/r.height);paint();};
           let dragging=false;
           sv.addEventListener("pointerdown",event=>{dragging=true;sv.setPointerCapture(event.pointerId);setFromPoint(event);event.preventDefault();});
           sv.addEventListener("pointermove",event=>{if(dragging)setFromPoint(event);});
-          sv.addEventListener("pointerup",event=>{if(!dragging)return;dragging=false;setFromPoint(event);commit();});
+          sv.addEventListener("pointerup",event=>{if(!dragging)return;dragging=false;setFromPoint(event);});
           sv.addEventListener("pointercancel",()=>{dragging=false;});
-          hue.addEventListener("input",()=>{hsv.h=Number(hue.value);paint();});hue.addEventListener("change",commit);
-          alpha.addEventListener("input",()=>{hsv.a=Number(alpha.value)/100;paint();});alpha.addEventListener("change",commit);
+          hue.addEventListener("input",()=>{hsv.h=Number(hue.value);paint();});
+          alpha.addEventListener("input",()=>{hsv.a=Number(alpha.value)/100;paint();});
           hex.addEventListener("keydown",event=>{
             if(event.key==="Enter"){const v=hex.value.trim();if(/^#?(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)){hsv=rgbToHsv(toRgb(v.startsWith("#")?v:"#"+v));paint();commit();}else{hex.setCustomValidity("Enter a 3- or 6-digit HEX value.");hex.reportValidity();}}
             if(event.key==="Escape"){panel.style.display="none";cssColorPickerOpen=false;button.setAttribute("aria-expanded","false");}
           });
           hex.addEventListener("blur",()=>{if(committed)return;const v=hex.value.trim();if(/^#?(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)){hsv=rgbToHsv(toRgb(v.startsWith("#")?v:"#"+v));paint();}});
-          colors.forEach(color=>{const sw=document.createElement("button");sw.type="button";sw.title=color;sw.setAttribute("aria-label",color);sw.style.cssText="width:19px;height:19px;padding:0;border:1px solid #8888;border-radius:50%;background:"+color+";cursor:pointer;";sw.addEventListener("click",()=>{hsv=rgbToHsv(toRgb(color));paint();commit();});presets.append(sw);});
-          panel.append(presets);button.append(panel);paint();
+          colors.forEach(color=>{const sw=document.createElement("button");sw.type="button";sw.title=color;sw.setAttribute("aria-label",color);sw.style.cssText="width:19px;height:19px;padding:0;border:1px solid #8888;border-radius:50%;background:"+color+";cursor:pointer;";sw.addEventListener("click",()=>{hsv=rgbToHsv(toRgb(color));paint();});presets.append(sw);});
+          panel.append(presets);
+          const actions=document.createElement("div");
+          actions.style.cssText="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;";
+          const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Cancel";
+          cancel.style.cssText="padding:7px 12px;border:1px solid var(--line,#777);border-radius:6px;background:transparent;color:inherit;cursor:pointer;";
+          cancel.addEventListener("click",closePicker);
+          const apply=document.createElement("button");apply.type="button";apply.textContent="Apply";
+          apply.style.cssText="padding:7px 14px;border:1px solid var(--accent,#7953d2);border-radius:6px;background:var(--accent,#7953d2);color:white;cursor:pointer;font-weight:600;";
+          apply.addEventListener("click",commit);
+          actions.append(cancel,apply);panel.append(actions);button.append(panel);paint();
           button.addEventListener("click",event=>{
             event.preventDefault();event.stopPropagation();const opening=panel.style.display==="none";
             document.querySelectorAll(".kodelith-color-picker").forEach(other=>{if(other!==panel)other.style.display="none";});

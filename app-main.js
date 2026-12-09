@@ -334,6 +334,8 @@ button.addEventListener("click", () => {
               }).slice(0,50)
               .map(word => {
                 let text = word;
+                const isCssPropertySuggestion = language === "css" && /(?:^|[;{])\\s*[a-z-]*$/i.test(before);
+                if (isCssPropertySuggestion) text = word + ": ";
                 const prefixAlreadyHasBracket = /<[a-z]*$/i.test(before);
                 const inAttribute = language === "html" && /<[^>]*\s[a-z-]*$/i.test(before);
                 if (inAttribute) {
@@ -360,7 +362,7 @@ button.addEventListener("click", () => {
                     const namedValue = insertion.indexOf('name="');
                     const genericValue = /^(?:name|type|size|id|class|value|placeholder|action|method|enctype)=""/.test(insertion);
                     const attrQuote = insertion.match(/(?:name|type|size|id|class|value|placeholder|action|method|enctype)=""/);
-                    const cursorOffset = isImageTag ? insertion.indexOf('src="') + 5 : namedValue >= 0 ? namedValue + 6 : genericValue && attrQuote ? insertion.indexOf(attrQuote[0]) + attrQuote[0].indexOf('"') + 1 : isPairedTag && insertion.includes("\n") ? insertion.indexOf("\n") + 1 + innerIndent.length : isPairedTag ? insertion.indexOf(">") + 1 : insertion.length;
+                    const cursorOffset = isCssPropertySuggestion ? insertion.length : isImageTag ? insertion.indexOf('src="') + 5 : namedValue >= 0 ? namedValue + 6 : genericValue && attrQuote ? insertion.indexOf(attrQuote[0]) + attrQuote[0].indexOf('"') + 1 : isPairedTag && insertion.includes("\n") ? insertion.indexOf("\n") + 1 + innerIndent.length : isPairedTag ? insertion.indexOf(">") + 1 : insertion.length;
                     if (isPairedTag && insertion.includes("\n")) {
                       const startPos = cm.posFromIndex(start);
                       const lineIndent = (cm.getLine(startPos.line).match(/^\s*/)||[""])[0];
@@ -1845,34 +1847,33 @@ async function sendAiMessage(event) {
           const button=document.createElement("button");
           button.type="button";button.className="css-color-decoration";
           button.style.setProperty("--css-swatch",value);
-          button.title="Change CSS color: "+value;
-          button.setAttribute("aria-label","Change CSS color: "+value);
-          if(codeMirror){
-            // Inline bookmark: the color text and punctuation remain visible,
-            // and the swatch occupies its own place directly after the value.
-            button.style.cssText+=";position:relative;left:auto;top:auto;display:inline-block;vertical-align:middle;margin:0 4px;width:12px;height:12px;flex:none;";
-          }
-          const picker=document.createElement("input");
-          picker.type="color";picker.setAttribute("aria-label","Choose replacement color");
-          picker.value=(()=>{
-            const probe=document.createElement("span");probe.style.color=value;probe.hidden=true;document.body.append(probe);
-            const computed=getComputedStyle(probe).color;probe.remove();
-            const nums=computed.match(/\d+/g);
-            return nums&&nums.length>=3?"#"+nums.slice(0,3).map(n=>Number(n).toString(16).padStart(2,"0")).join(""):"#000000";
-          })();
-          picker.addEventListener("focus",()=>{cssColorPickerOpen=true;});
-          picker.addEventListener("change",()=>{
-            if(codeMirror){
-              codeMirror.replaceRange(picker.value,codeMirror.posFromIndex(start),codeMirror.posFromIndex(end),"+css-color-picker");
-              codeMirror.focus();
-            }else{
-              elements.editor.setRangeText(picker.value,start,end,"end");
-              elements.editor.focus();
-            }
+          button.title="Choose CSS color";button.setAttribute("aria-label","Choose CSS color");
+          if(codeMirror)button.style.cssText+=";position:relative;left:auto;top:auto;display:inline-block;vertical-align:middle;margin:0 4px;width:13px;height:13px;flex:none;";
+          const panel=document.createElement("div");
+          panel.className="kodelith-color-picker";
+          panel.style.cssText="position:absolute;z-index:9999;top:20px;left:0;width:244px;padding:10px;display:none;grid-template-columns:repeat(8,1fr);gap:5px;background:var(--panel-raised,#252526);border:1px solid var(--line,#555);border-radius:8px;box-shadow:0 8px 28px #0005;";
+          const colors=["#000000","#434343","#666666","#999999","#b7b7b7","#cccccc","#d9d9d9","#ffffff","#980000","#ff0000","#ff9900","#ffff00","#00ff00","#00ffff","#4a86e8","#0000ff","#9900ff","#ff00ff","#e6b8af","#f4cccc","#fce5cd","#fff2cc","#d9ead3","#d0e0e3","#c9daf8","#cfe2f3","#d9d2e9","#ead1dc","#dd7e6b","#ea9999","#f9cb9c","#ffe599","#b6d7a8","#a2c4c9","#a4c2f4","#9fc5e8","#b4a7d6","#d5a6bd","#cc4125","#e06666","#f6b26b","#ffd966","#93c47d","#76a5af","#6d9eeb","#6fa8dc","#8e7cc3","#c27ba0"];
+          const applyColor=color=>{
+            if(codeMirror)codeMirror.replaceRange(color,codeMirror.posFromIndex(start),codeMirror.posFromIndex(end),"+css-color-picker");
+            else elements.editor.setRangeText(color,start,end,"end");
             cssColorPickerOpen=false;saveEditorValue();renderCssColorDecorations(elements.editor.value);
+          };
+          colors.forEach(color=>{
+            const swatch=document.createElement("button");swatch.type="button";swatch.title=color;swatch.setAttribute("aria-label",color);
+            swatch.style.cssText="width:21px;height:21px;padding:0;border:1px solid #8888;border-radius:4px;background:"+color+";cursor:pointer;";
+            swatch.addEventListener("pointerdown",event=>event.preventDefault());
+            swatch.addEventListener("click",event=>{event.stopPropagation();applyColor(color);});
+            panel.append(swatch);
           });
-          picker.addEventListener("blur",()=>{if(cssColorPickerOpen){cssColorPickerOpen=false;requestAnimationFrame(()=>renderCssColorDecorations(elements.editor.value));}});
-          button.append(picker);
+          const custom=document.createElement("label");custom.textContent="Custom";
+          custom.style.cssText="grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:7px;color:var(--text,#ddd);font:12px sans-serif;";
+          const picker=document.createElement("input");picker.type="color";
+          picker.value=(()=>{const probe=document.createElement("span");probe.style.color=value;probe.hidden=true;document.body.append(probe);const computed=getComputedStyle(probe).color;probe.remove();const nums=computed.match(/\\d+/g);return nums&&nums.length>=3?"#"+nums.slice(0,3).map(n=>Number(n).toString(16).padStart(2,"0")).join(""):"#000000";})();
+          picker.style.cssText="width:38px;height:26px;padding:0;border:0;background:transparent;cursor:pointer;";
+          picker.addEventListener("input",()=>applyColor(picker.value));picker.addEventListener("click",event=>event.stopPropagation());
+          custom.append(picker);panel.append(custom);button.append(panel);
+          button.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();const opening=panel.style.display==="none";document.querySelectorAll(".kodelith-color-picker").forEach(other=>{if(other!==panel)other.style.display="none";});panel.style.display=opening?"grid":"none";button.setAttribute("aria-expanded",String(opening));cssColorPickerOpen=opening;});
+          panel.addEventListener("click",event=>event.stopPropagation());
           return button;
         };
         const colorProperties=/^(?:color|background|background-color|border(?:-(?:top|right|bottom|left))?(?:-color)?|outline(?:-color)?|text-decoration-color|fill|stroke|box-shadow|text-shadow)$/i;

@@ -346,7 +346,9 @@
               const expanded=Array.from({length:count},()=>block).join("\n"+indent),startColumn=position.column-abbreviation.length;
               const startOffset=model.getOffsetAt({lineNumber:position.lineNumber,column:startColumn});
               this.editor.executeEdits("kodelith-emmet-enter",[{range:new monaco.Range(position.lineNumber,startColumn,position.lineNumber,position.column),text:expanded,forceMoveMarkers:true}]);
-              this.editor.setPosition(model.getPositionAt(startOffset+offset));event.preventDefault();event.stopPropagation();return;
+              if (block.includes("\n") && standalone) this.editor.setPosition(new monaco.Position(position.lineNumber+1, indent.length+3));
+              else this.editor.setPosition(model.getPositionAt(startOffset+offset));
+              event.preventDefault();event.stopPropagation();return;
             }
           }
         }
@@ -409,7 +411,8 @@
               const startColumn=position.column-abbreviation.length;
               const startOffset=model.getOffsetAt({lineNumber:position.lineNumber,column:startColumn});
               this.editor.executeEdits("kodelith-emmet-tab",[{range:new monaco.Range(position.lineNumber,startColumn,position.lineNumber,position.column),text:expanded,forceMoveMarkers:true}]);
-              this.editor.setPosition(model.getPositionAt(startOffset+offset));
+              if (block.includes("\n") && standalone) this.editor.setPosition(new monaco.Position(position.lineNumber+1, indent.length+3));
+              else this.editor.setPosition(model.getPositionAt(startOffset+offset));
               event.preventDefault();event.stopPropagation();return;
             }
           }

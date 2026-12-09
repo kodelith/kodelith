@@ -335,7 +335,7 @@ button.addEventListener("click", () => {
               .map(word => {
                 let text = word;
                 const prefixAlreadyHasBracket = /<[a-z]*$/i.test(before);
-                const inAttribute = language === "html" && /<[^>]*\\s[a-z-]*$/i.test(before);
+                const inAttribute = language === "html" && /<[^>]*\s[a-z-]*$/i.test(before);
                 if (inAttribute) {
                   const attrValues = { name: 'name=""', type: 'type=""', size: 'size=""', id: 'id=""', class: 'class=""', value: 'value=""', placeholder: 'placeholder=""', action: 'action=""', method: 'method="get"', enctype: 'enctype="multipart/form-data"', autocomplete: 'autocomplete="on"' };
                   if (attrValues[word.toLowerCase()]) text = attrValues[word.toLowerCase()];

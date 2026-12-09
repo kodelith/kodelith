@@ -274,42 +274,63 @@ button.addEventListener("click", () => {
           });
           const wrapper = codeMirror.getWrapperElement();
 
-          // Restore native Kodelith autocomplete on the active CodeMirror fallback.
-          const kodelithHintWords = {
-            html: "a abbr address article aside audio b blockquote body br button canvas code div em footer form h1 h2 h3 h4 h5 h6 head header hr html iframe img input label li link main meta nav ol option p script section select small span strong style table tbody td textarea th title tr ul",
-            css: "align-items animation background background-color border border-radius box-shadow color display flex flex-direction font font-size font-weight gap grid height justify-content margin opacity overflow padding position text-align transform transition width",
-            javascript: "addEventListener alert Array async await console const document else export fetch for function if import let log Math new Promise querySelector querySelectorAll return setTimeout setInterval String this true false undefined window"
+          // Context-aware Kodelith autocomplete for HTML, CSS and JavaScript.
+          const kodelithHints = {
+            htmlTags: "a abbr address article aside audio b blockquote body br button canvas caption code col datalist dd details div dl dt em fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hr html iframe img input label legend li link main meta nav ol optgroup option output p picture pre progress section select small source span strong style summary table tbody td textarea tfoot th thead time title tr ul video",
+            htmlAttrs: "accept action alt autocomplete autofocus checked class cols colspan content controls data-* disabled for height href id max maxlength method min minlength multiple name placeholder readonly rel required role rows rowspan selected size src step style target title type value width",
+            cssProps: "accent-color align-content align-items animation background background-color background-image background-position background-size border border-color border-radius border-style border-width bottom box-shadow box-sizing color column-gap cursor display filter flex flex-direction flex-wrap font font-family font-size font-weight gap grid grid-template-columns height inset justify-content left letter-spacing line-height margin max-height max-width min-height min-width object-fit opacity outline overflow padding place-items pointer-events position right row-gap text-align text-decoration text-transform top transform transition visibility white-space width z-index",
+            cssValues: "auto block bold border-box center column cover flex grid hidden inherit inline inline-block none relative absolute fixed sticky stretch transparent wrap",
+            jsWords: "addEventListener alert Array async await Boolean break case catch class clearInterval clearTimeout const continue console debugger document else Error export extends false fetch finally for from function if import in instanceof JSON let location map Math new null Number Object Promise querySelector querySelectorAll return setInterval setTimeout Set String switch this throw true try typeof undefined URL var while window"
           };
-          const getKodelithHints = (cm) => {
+          const getKodelithHints = cm => {
             const cursor = cm.getCursor();
-            const line = cm.getLine(cursor.line);
-            const before = line.slice(0, cursor.ch);
-            const htmlMatch = before.match(/<([a-z][a-z0-9-]*)?$/i);
-            const wordMatch = before.match(/[A-Za-z_$][\w$-]*$/);
-            const token = htmlMatch ? (htmlMatch[1] || "") : (wordMatch ? wordMatch[0] : "");
-            if (!token) return null;
-            const file = currentProject()?.activeFile || "";
-            const language = /\.css$/i.test(file) ? "css" : /\.(js|mjs|cjs)$/i.test(file) ? "javascript" : "html";
-            const words = (kodelithHintWords[language] || kodelithHintWords.html).split(/\s+/);
-            const list = [...new Set(words)].filter(item => item.toLowerCase().startsWith(token.toLowerCase())).slice(0, 35).map(item => {
-              const htmlTag = language === "html" && htmlMatch;
-              const voidTags = ["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"];
-              const text = htmlTag ? (voidTags.includes(item) ? "<" + item + ">" : "<" + item + ">\n  \n</" + item + ">") : item;
-              return { text, displayText: item, className: "kodelith-hint-item" };
-            });
-            return list.length ? { list, from: CodeMirror.Pos(cursor.line, cursor.ch - token.length), to: cursor } : null;
+            const before = cm.getLine(cursor.line).slice(0, cursor.ch);
+            const file = (elements.editor.dataset.file || currentProject()?.activeFile || "").toLowerCase();
+            const language = /\.css$/i.test(file) ? "css" : /\.(js|mjs|cjs|ts|tsx|jsx)$/i.test(file) ? "javascript" : "html";
+            let token = "";
+            let words = [];
+            if (language === "html") {
+              const tag = before.match(/<([a-z][a-z0-9-]*)?$/i);
+              const attr = before.match(/<[^>]*\s([a-z-]*)$/i);
+              const word = before.match(/[\w-]+$/);
+              if (tag) { token = tag[1] || ""; words = kodelithHints.htmlTags.split(/\s+/); }
+              else if (attr) { token = attr[1] || ""; words = kodelithHints.htmlAttrs.split(/\s+/); }
+              else if (word) { token = word[0]; words = (kodelithHints.htmlTags + " " + kodelithHints.htmlAttrs).split(/\s+/); }
+            } else if (language === "css") {
+              const value = before.match(/([a-z-]+)\s*:\s*([\w-]*)$/i);
+              const property = before.match(/(?:^|[;{])\s*([a-z-]*)$/i);
+              const word = before.match(/[\w-]+$/);
+              if (value) { token = value[2]; words = kodelithHints.cssValues.split(/\s+/); }
+              else if (property) { token = property[1]; words = kodelithHints.cssProps.split(/\s+/); }
+              else if (word) { token = word[0]; words = (kodelithHints.cssProps + " " + kodelithHints.cssValues).split(/\s+/); }
+            } else {
+              const word = before.match(/[A-Za-z_$][\w$]*$/);
+              if (word) { token = word[0]; words = (kodelithHints.jsWords + " console document window navigator localStorage sessionStorage fetch").split(/\s+/); }
+            }
+            if (!token && !/[<.]$/.test(before)) return null;
+            const unique = [...new Set(words.filter(Boolean))];
+            const matches = unique.filter(word => word.toLowerCase().startsWith(token.toLowerCase()))
+              .sort((a,b) => (a.length-b.length) || a.localeCompare(b)).slice(0,50)
+              .map(word => {
+                let text = word;
+                if (language === "html" && /<[a-z]*$/i.test(before)) {
+                  const voidTags = ["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"];
+                  text = voidTags.includes(word) ? word + ">" : word + ">\n  \n</" + word + ">";
+                }
+                return {text, displayText:word, className:"kodelith-hint-item"};
+              });
+            return matches.length ? {list:matches, from:CodeMirror.Pos(cursor.line,cursor.ch-token.length), to:cursor} : null;
           };
-          codeMirror.on("keydown", (cm, event) => {
-            if (event.key !== "Tab" || !cm.state || !cm.state.completionActive) return;
+          codeMirror.on("keydown", (cm,event) => {
+            if (event.key !== "Tab" || !cm.state?.completionActive?.widget) return;
             event.preventDefault();
             event.stopPropagation();
             cm.state.completionActive.widget.pick();
           });
-          codeMirror.on("inputRead", (cm, change) => {
-            if (!window.CodeMirror || !CodeMirror.showHint || !change || change.origin !== "+input") return;
-            const cursor = cm.getCursor();
-            const before = cm.getLine(cursor.line).slice(0, cursor.ch);
-            if (/[A-Za-z_$<>.-]$/.test(before)) CodeMirror.showHint(cm, getKodelithHints, { completeSingle: false, closeOnUnfocus: true });
+          codeMirror.on("inputRead", (cm,change) => {
+            if (!window.CodeMirror?.showHint || !change || change.origin !== "+input") return;
+            const before = cm.getLine(cm.getCursor().line).slice(0,cm.getCursor().ch);
+            if (/[A-Za-z_$<>.:-]$/.test(before)) window.CodeMirror.showHint(cm,getKodelithHints,{completeSingle:false,closeOnUnfocus:true,alignWithWord:true});
           });
 
           // VS Code-style multi-cursor: Option/Alt-click adds a cursor.

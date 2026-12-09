@@ -443,10 +443,14 @@ button.addEventListener("click", () => {
               if(result?.list?.length) preview=String(result.list[0].text||"");
             }
             if(!preview){hideGhostPreview();return;}
-            const coords=codeMirror.cursorCoords(cursor,"local");
+            // Use window coordinates converted against the actual wrapper rectangle.
+            // CodeMirror's "local" coordinates can be relative to its scroller/content
+            // area, which shifts ghost text left by the gutter width in some layouts.
+            const coords=codeMirror.cursorCoords(cursor,"window");
+            const wrapperRect=wrapper.getBoundingClientRect();
             ghostPreview.textContent=preview;
-            ghostPreview.style.left=Math.max(0,coords.left)+"px";
-            ghostPreview.style.top=Math.max(0,coords.top)+"px";
+            ghostPreview.style.left=Math.max(0,coords.left-wrapperRect.left)+"px";
+            ghostPreview.style.top=Math.max(0,coords.top-wrapperRect.top)+"px";
             ghostPreview.style.fontSize=getComputedStyle(wrapper).fontSize;
             ghostPreview.style.lineHeight=getComputedStyle(wrapper).lineHeight;
             ghostPreview.hidden=false;

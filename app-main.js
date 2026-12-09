@@ -276,8 +276,9 @@ button.addEventListener("click", () => {
 
           // Context-aware Kodelith autocomplete for HTML, CSS and JavaScript.
           const kodelithHints = {
-            htmlTags: "a abbr address article aside audio b blockquote body br button canvas caption code col datalist dd details div dl dt em fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hr html iframe img input label legend li link main meta nav ol optgroup option output p picture pre progress section select small source span strong style summary table tbody td textarea tfoot th thead time title tr ul video",
-            htmlAttrs: "accept action alt autocomplete autofocus checked class cols colspan content controls data-* disabled for height href id max maxlength method min minlength multiple name placeholder readonly rel required role rows rowspan selected size src step style target title type value width",
+            htmlTags: "a abbr address area article aside audio b base bdi bdo blockquote body br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li link main map mark menu meta meter nav noscript object ol optgroup option output p picture pre progress q rp rt ruby s samp script search section select slot small source span strong style sub summary sup table tbody td template textarea tfoot th thead time title tr track u ul var video wbr svg path g circle rect line polyline polygon defs use symbol text foreignObject",
+            htmlAttrs: "accept accept-charset accesskey action align allow allowfullscreen alt async autocapitalize autocomplete autofocus autoplay blocking capture charset checked cite class cols colspan content contenteditable controls coords crossorigin data datetime decoding default defer dir dirname disabled download draggable enctype enterkeyhint for form formaction formenctype formmethod formnovalidate formtarget headers height hidden high href hreflang http-equiv id inputmode integrity is itemid itemprop itemref itemscope itemtype kind label lang list loop low max maxlength media method min minlength multiple muted name nonce novalidate open optimum pattern placeholder playsinline poster preload readonly referrerpolicy rel required reversed role rows rowspan sandbox scope selected shape size sizes slot span spellcheck src srcdoc srclang srcset start step style tabindex target title translate type usemap value width wrap viewBox xmlns fill stroke d pathLength",
+            htmlEventAttrs: "onabort onafterprint onanimationend onanimationiteration onanimationstart onauxclick onbeforeinput onbeforematch onbeforeprint onbeforetoggle onbeforeunload onblur oncanplay oncanplaythrough onchange onclick onclose oncontextmenu oncopy oncuechange oncut ondblclick ondrag ondragend ondragenter ondragleave ondragover ondragstart ondrop ondurationchange onemptied onended onerror onfocus onformdata onhashchange oninput oninvalid onkeydown onkeypress onkeyup onlanguagechange onload onloadeddata onloadedmetadata onloadstart onmessage onmessageerror onmousedown onmouseenter onmouseleave onmousemove onmouseout onmouseover onmouseup onoffline ononline onpagehide onpageshow onpaste onpause onplay onplaying onpopstate onprogress onratechange onreset onresize onscroll onsecuritypolicyviolation onseeked onseeking onselect onslotchange onstalled onstorage onsubmit onsuspend ontimeupdate ontoggle onunhandledrejection onunload onvolumechange onwaiting onwheel onpointerdown onpointermove onpointerup onpointercancel onpointerenter onpointerleave onpointerover onpointerout ontouchstart ontouchmove ontouchend ontouchcancel ontransitionend";
             cssProps: "accent-color align-content align-items animation background background-color background-image background-position background-size border border-color border-radius border-style border-width bottom box-shadow box-sizing color column-gap cursor display filter flex flex-direction flex-wrap font font-family font-size font-weight gap grid grid-template-columns height inset justify-content left letter-spacing line-height margin max-height max-width min-height min-width object-fit opacity outline overflow padding place-items pointer-events position right row-gap text-align text-decoration text-transform top transform transition visibility white-space width z-index",
             cssValues: "auto block bold border-box center column cover flex grid hidden inherit inline inline-block none relative absolute fixed sticky stretch transparent wrap",
             jsWords: "addEventListener alert Array async await Boolean break case catch class clearInterval clearTimeout const continue console debugger document else Error export extends false fetch finally for from function if import in instanceof JSON let location map Math new null Number Object Promise querySelector querySelectorAll return setInterval setTimeout Set String switch this throw true try typeof undefined URL var while window"
@@ -308,6 +309,9 @@ button.addEventListener("click", () => {
               if (word) { token = word[0]; words = (kodelithHints.jsWords + " console document window navigator localStorage sessionStorage fetch").split(/\s+/); }
             }
             if (!token && !/[<.]$/.test(before)) return null;
+            if (language === "html" && /<[^>]*\\s[a-z-]*$/i.test(before)) {
+              words = (kodelithHints.htmlAttrs + " " + kodelithHints.htmlEventAttrs).split(/\\s+/);
+            }
             const unique = [...new Set(words.filter(Boolean))];
             const popularHtmlTags = ["div","p","span","a","img","button","h1","h2","h3","section","header","footer","nav","main","ul","li","input","form","label","article","br","strong","script","style"];
             const isHtmlTagSuggestion = language === "html" && (/<[a-z]*$/i.test(before) || !/<[^>]*$/.test(before));
@@ -321,14 +325,24 @@ button.addEventListener("click", () => {
               }).slice(0,50)
               .map(word => {
                 let text = word;
+                const prefixAlreadyHasBracket = /<[a-z]*$/i.test(before);
                 if (isHtmlTagSuggestion) {
                   const voidTags = ["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"];
-                  const prefixAlreadyHasBracket = /<[a-z]*$/i.test(before);
                   text = voidTags.includes(word)
                     ? (prefixAlreadyHasBracket ? word + ">" : "<" + word + ">")
-                    : (prefixAlreadyHasBracket ? word + ">\n  \n</" + word + ">" : "<" + word + ">\n  \n</" + word + ">");
+                    : (prefixAlreadyHasBracket ? word + ">\\n  \\n</" + word + ">" : "<" + word + ">\\n  \\n</" + word + ">");
                 }
-                return {text, displayText:word, className:"kodelith-hint-item"};
+                return {
+                  text, displayText:word, className:"kodelith-hint-item",
+                  hint(cm, data, completion) {
+                    const from = data.from, to = data.to;
+                    const insertion = completion.text;
+                    const start = cm.indexFromPos(from);
+                    cm.replaceRange(insertion, from, to, "complete");
+                    const isPairedTag = isHtmlTagSuggestion && !/^(?:<)?(?:area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)>?$/i.test(insertion);
+                    cm.setCursor(cm.posFromIndex(start + (isPairedTag ? insertion.indexOf("\\n") + 3 : insertion.length)));
+                  }
+                };
               });
             return matches.length ? {list:matches, from:CodeMirror.Pos(cursor.line,cursor.ch-token.length), to:cursor} : null;
           };

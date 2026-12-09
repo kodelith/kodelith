@@ -1851,29 +1851,84 @@ async function sendAiMessage(event) {
           if(codeMirror)button.style.cssText+=";position:relative;left:auto;top:auto;display:inline-block;vertical-align:middle;margin:0 4px;width:13px;height:13px;flex:none;";
           const panel=document.createElement("div");
           panel.className="kodelith-color-picker";
-          panel.style.cssText="position:absolute;z-index:9999;top:20px;left:0;width:244px;padding:10px;display:none;grid-template-columns:repeat(8,1fr);gap:5px;background:var(--panel-raised,#252526);border:1px solid var(--line,#555);border-radius:8px;box-shadow:0 8px 28px #0005;";
-          const colors=["#000000","#434343","#666666","#999999","#b7b7b7","#cccccc","#d9d9d9","#ffffff","#980000","#ff0000","#ff9900","#ffff00","#00ff00","#00ffff","#4a86e8","#0000ff","#9900ff","#ff00ff","#e6b8af","#f4cccc","#fce5cd","#fff2cc","#d9ead3","#d0e0e3","#c9daf8","#cfe2f3","#d9d2e9","#ead1dc","#dd7e6b","#ea9999","#f9cb9c","#ffe599","#b6d7a8","#a2c4c9","#a4c2f4","#9fc5e8","#b4a7d6","#d5a6bd","#cc4125","#e06666","#f6b26b","#ffd966","#93c47d","#76a5af","#6d9eeb","#6fa8dc","#8e7cc3","#c27ba0"];
-          const applyColor=color=>{
+          panel.style.cssText="position:absolute;z-index:100000;top:20px;left:0;width:min(520px,calc(100vw - 32px));padding:12px;background:var(--panel-raised,#252526);color:var(--text,#ddd);border:1px solid var(--line,#555);border-radius:12px;box-shadow:0 12px 36px #0005;display:none;box-sizing:border-box;font:13px system-ui,sans-serif;";
+          panel.addEventListener("pointerdown",event=>event.stopPropagation());
+          panel.addEventListener("click",event=>event.stopPropagation());
+          const clamp=n=>Math.max(0,Math.min(1,n));
+          const toRgb=hex=>{
+            let h=String(hex).replace("#","");
+            if(h.length===3||h.length===4)h=h.split("").map(x=>x+x).join("");
+            const n=parseInt(h.slice(0,6),16);
+            return {r:(n>>16)&255,g:(n>>8)&255,b:n&255,a:h.length===8?parseInt(h.slice(6,8),16)/255:1};
+          };
+          const rgbToHsv=({r,g,b,a=1})=>{
+            r/=255;g/=255;b/=255;const max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min;
+            let h=0;if(d){if(max===r)h=((g-b)/d)%6;else if(max===g)h=(b-r)/d+2;else h=(r-g)/d+4;h*=60;if(h<0)h+=360;}
+            return {h,s:max?d/max:0,v:max,a};
+          };
+          const hsvToRgb=({h,s,v,a=1})=>{
+            const c=v*s,x=c*(1-Math.abs((h/60)%2-1)),m=v-c;
+            let r=0,g=0,b=0;
+            if(h<60){r=c;g=x;}else if(h<120){r=x;g=c;}else if(h<180){g=c;b=x;}else if(h<240){g=x;b=c;}else if(h<300){r=x;b=c;}else{r=c;b=x;}
+            return {r:Math.round((r+m)*255),g:Math.round((g+m)*255),b:Math.round((b+m)*255),a};
+          };
+          const rgbHex=({r,g,b})=>"#"+[r,g,b].map(n=>n.toString(16).padStart(2,"0")).join("");
+          const initial=(()=>{
+            const probe=document.createElement("span");probe.style.color=value;probe.hidden=true;document.body.append(probe);
+            const m=getComputedStyle(probe).color.match(/[\d.]+/g);probe.remove();
+            return m&&m.length>=3?{r:+m[0],g:+m[1],b:+m[2],a:m[3]===undefined?1:+m[3]}:toRgb("#000000");
+          })();
+          let hsv=rgbToHsv(initial),committed=false;
+          const head=document.createElement("div");head.style.cssText="display:flex;align-items:center;gap:10px;margin-bottom:10px;";
+          const preview=document.createElement("span");preview.style.cssText="width:28px;height:28px;border:1px solid #8888;border-radius:6px;flex:none;background:"+rgbHex(initial)+";";
+          const hex=document.createElement("input");hex.type="text";hex.value=rgbHex(initial);hex.setAttribute("aria-label","HEX color");hex.spellcheck=false;
+          hex.style.cssText="width:105px;padding:7px 9px;border:1px solid var(--line,#777);border-radius:6px;background:var(--input-bg,var(--panel,#222));color:var(--text,#ddd);font:13px ui-monospace,monospace;";
+          const hint=document.createElement("span");hint.textContent="HEX";hint.style.cssText="opacity:.65;font-size:11px;";
+          head.append(preview,hex,hint);panel.append(head);
+          const controls=document.createElement("div");controls.style.cssText="display:grid;grid-template-columns:minmax(0,1fr) 18px 18px;gap:10px;height:174px;";
+          const sv=document.createElement("div");sv.setAttribute("aria-label","Saturation and brightness");
+          sv.style.cssText="position:relative;min-width:0;border-radius:6px;cursor:crosshair;touch-action:none;background:linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,hsl("+hsv.h+" 100% 50%));";
+          const marker=document.createElement("span");marker.style.cssText="position:absolute;width:13px;height:13px;border:2px solid white;border-radius:50%;box-shadow:0 1px 4px #0009;transform:translate(-50%,-50%);pointer-events:none;";sv.append(marker);
+          const hue=document.createElement("input");hue.type="range";hue.min="0";hue.max="360";hue.value=String(hsv.h);hue.setAttribute("aria-label","Hue");hue.style.cssText="writing-mode:vertical-lr;direction:rtl;width:18px;height:174px;margin:0;cursor:pointer;";
+          const alpha=document.createElement("input");alpha.type="range";alpha.min="0";alpha.max="100";alpha.value=String(Math.round(hsv.a*100));alpha.setAttribute("aria-label","Opacity");alpha.style.cssText="writing-mode:vertical-lr;direction:rtl;width:18px;height:174px;margin:0;cursor:pointer;";
+          controls.append(sv,hue,alpha);panel.append(controls);
+          const presets=document.createElement("div");presets.style.cssText="display:flex;flex-wrap:wrap;gap:6px;margin-top:11px;padding-top:10px;border-top:1px solid var(--line,#555);";
+          const colors=["#000000","#434343","#666666","#999999","#b7b7b7","#cccccc","#ffffff","#800000","#ff0000","#ff9900","#ffff00","#00ff00","#00ffff","#4a86e8","#0000ff","#9900ff","#ff00ff","#e6b8af","#f4cccc","#fce5cd","#fff2cc","#d9ead3","#c9daf8","#d9d2e9"];
+          const format=()=>{const rgb=hsvToRgb(hsv);return hsv.a<.999?"rgba("+rgb.r+", "+rgb.g+", "+rgb.b+", "+Number(hsv.a.toFixed(2))+")":rgbHex(rgb);};
+          const paint=()=>{
+            const rgb=hsvToRgb(hsv),color=rgbHex(rgb);
+            sv.style.background="linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,hsl("+hsv.h+" 100% 50%))";
+            marker.style.left=(hsv.s*100)+"%";marker.style.top=((1-hsv.v)*100)+"%";
+            hue.value=String(Math.round(hsv.h));alpha.value=String(Math.round(hsv.a*100));
+            preview.style.background=color;hex.value=color;button.style.setProperty("--css-swatch",format());
+          };
+          const commit=()=>{
+            if(committed)return;committed=true;const color=format();
             if(codeMirror)codeMirror.replaceRange(color,codeMirror.posFromIndex(start),codeMirror.posFromIndex(end),"+css-color-picker");
             else elements.editor.setRangeText(color,start,end,"end");
-            cssColorPickerOpen=false;saveEditorValue();renderCssColorDecorations(elements.editor.value);
+            cssColorPickerOpen=false;saveEditorValue();panel.style.display="none";button.setAttribute("aria-expanded","false");
+            requestAnimationFrame(()=>renderCssColorDecorations(elements.editor.value));
           };
-          colors.forEach(color=>{
-            const swatch=document.createElement("button");swatch.type="button";swatch.title=color;swatch.setAttribute("aria-label",color);
-            swatch.style.cssText="width:21px;height:21px;padding:0;border:1px solid #8888;border-radius:4px;background:"+color+";cursor:pointer;";
-            swatch.addEventListener("pointerdown",event=>event.preventDefault());
-            swatch.addEventListener("click",event=>{event.stopPropagation();applyColor(color);});
-            panel.append(swatch);
+          const setFromPoint=event=>{const r=sv.getBoundingClientRect();hsv.s=clamp((event.clientX-r.left)/r.width);hsv.v=1-clamp((event.clientY-r.top)/r.height);paint();};
+          let dragging=false;
+          sv.addEventListener("pointerdown",event=>{dragging=true;sv.setPointerCapture(event.pointerId);setFromPoint(event);event.preventDefault();});
+          sv.addEventListener("pointermove",event=>{if(dragging)setFromPoint(event);});
+          sv.addEventListener("pointerup",event=>{if(!dragging)return;dragging=false;setFromPoint(event);commit();});
+          sv.addEventListener("pointercancel",()=>{dragging=false;});
+          hue.addEventListener("input",()=>{hsv.h=Number(hue.value);paint();});hue.addEventListener("change",commit);
+          alpha.addEventListener("input",()=>{hsv.a=Number(alpha.value)/100;paint();});alpha.addEventListener("change",commit);
+          hex.addEventListener("keydown",event=>{
+            if(event.key==="Enter"){const v=hex.value.trim();if(/^#?(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)){hsv=rgbToHsv(toRgb(v.startsWith("#")?v:"#"+v));paint();commit();}else{hex.setCustomValidity("Enter a 3- or 6-digit HEX value.");hex.reportValidity();}}
+            if(event.key==="Escape"){panel.style.display="none";cssColorPickerOpen=false;button.setAttribute("aria-expanded","false");}
           });
-          const custom=document.createElement("label");custom.textContent="Custom";
-          custom.style.cssText="grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:7px;color:var(--text,#ddd);font:12px sans-serif;";
-          const picker=document.createElement("input");picker.type="color";
-          picker.value=(()=>{const probe=document.createElement("span");probe.style.color=value;probe.hidden=true;document.body.append(probe);const computed=getComputedStyle(probe).color;probe.remove();const nums=computed.match(/\\d+/g);return nums&&nums.length>=3?"#"+nums.slice(0,3).map(n=>Number(n).toString(16).padStart(2,"0")).join(""):"#000000";})();
-          picker.style.cssText="width:38px;height:26px;padding:0;border:0;background:transparent;cursor:pointer;";
-          picker.addEventListener("change",()=>applyColor(picker.value));picker.addEventListener("click",event=>event.stopPropagation());
-          custom.append(picker);panel.append(custom);button.append(panel);
-          button.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();const opening=panel.style.display==="none";document.querySelectorAll(".kodelith-color-picker").forEach(other=>{if(other!==panel)other.style.display="none";});panel.style.display=opening?"grid":"none";button.setAttribute("aria-expanded",String(opening));cssColorPickerOpen=opening;});
-          panel.addEventListener("click",event=>event.stopPropagation());
+          hex.addEventListener("blur",()=>{if(committed)return;const v=hex.value.trim();if(/^#?(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)){hsv=rgbToHsv(toRgb(v.startsWith("#")?v:"#"+v));paint();}});
+          colors.forEach(color=>{const sw=document.createElement("button");sw.type="button";sw.title=color;sw.setAttribute("aria-label",color);sw.style.cssText="width:19px;height:19px;padding:0;border:1px solid #8888;border-radius:50%;background:"+color+";cursor:pointer;";sw.addEventListener("click",()=>{hsv=rgbToHsv(toRgb(color));paint();commit();});presets.append(sw);});
+          panel.append(presets);button.append(panel);paint();
+          button.addEventListener("click",event=>{
+            event.preventDefault();event.stopPropagation();const opening=panel.style.display==="none";
+            document.querySelectorAll(".kodelith-color-picker").forEach(other=>{if(other!==panel)other.style.display="none";});
+            panel.style.display=opening?"block":"none";button.setAttribute("aria-expanded",String(opening));cssColorPickerOpen=opening;
+          });
           return button;
         };
         const colorProperties=/^(?:color|background|background-color|border(?:-(?:top|right|bottom|left))?(?:-color)?|outline(?:-color)?|text-decoration-color|fill|stroke|box-shadow|text-shadow)$/i;

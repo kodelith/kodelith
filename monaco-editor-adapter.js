@@ -304,9 +304,7 @@
                   const standalone = /^\s*$/.test(line.slice(0, abbreviationStart - 1)) && /^\s*$/.test(lineSuffix);
                   const indent = (line.match(/^\s*/) || [""])[0];
                   const opening = bracketAlreadyTyped ? label + ">" : "<" + label + ">";
-                  insertText = optimized && standalone
-                    ? opening + "\n" + indent + "  $0\n" + indent + "</" + label + ">"
-                    : opening + "$0</" + label + ">";
+                  insertText = opening + "$0</" + label + ">"; // Keep ordinary tags inline; Emmet handles block expansion.
                 }
               }
               return {

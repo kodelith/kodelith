@@ -323,7 +323,10 @@ button.addEventListener("click", () => {
                 let text = word;
                 if (isHtmlTagSuggestion) {
                   const voidTags = ["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"];
-                  text = voidTags.includes(word) ? "<" + word + ">" : "<" + word + ">\n  \n</" + word + ">";
+                  const prefixAlreadyHasBracket = /<[a-z]*$/i.test(before);
+                  text = voidTags.includes(word)
+                    ? (prefixAlreadyHasBracket ? word + ">" : "<" + word + ">")
+                    : (prefixAlreadyHasBracket ? word + ">\n  \n</" + word + ">" : "<" + word + ">\n  \n</" + word + ">");
                 }
                 return {text, displayText:word, className:"kodelith-hint-item"};
               });

@@ -266,14 +266,15 @@
               if (isHtmlTag) {
                 kind = completionKind.Snippet;
                 insertTextRules = snippetRule;
+                const bracketAlreadyTyped = /<[a-z][a-z0-9:-]*$/i.test(before);
                 if (label.toLowerCase() === "img") {
-                  insertText = '<img src="$1" alt="$2">';
+                  insertText = bracketAlreadyTyped ? 'img src="$1" alt="$2">' : '<img src="$1" alt="$2">';
                 } else if (voidTags.has(label.toLowerCase())) {
-                  insertText = "<" + label + ">";
+                  insertText = bracketAlreadyTyped ? label + ">" : "<" + label + ">";
                 } else {
                   insertText = optimized
-                    ? "<" + label + ">\n  $0\n</" + label + ">"
-                    : "<" + label + ">$0</" + label + ">";
+                    ? (bracketAlreadyTyped ? label + ">\n  $0\n</" + label + ">" : "<" + label + ">\n  $0\n</" + label + ">")
+                    : (bracketAlreadyTyped ? label + ">$0</" + label + ">" : "<" + label + ">$0</" + label + ">");
                 }
               }
               return {

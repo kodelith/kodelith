@@ -149,28 +149,54 @@
         // Restore Kodelith's original contextual autocomplete lists, now rendered
         // in Monaco's native suggestion widget instead of the removed textarea popup.
         const htmlTags = ("a abbr address article aside audio b base blockquote body br button canvas caption code col colgroup data datalist dd details dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hr html i iframe img input label legend li link main map mark meta meter nav ol optgroup option p picture pre progress q script section select small source span strong style sub summary sup svg table tbody td textarea tfoot th thead time title tr track ul use video").split(" ");
-        const globalAttrs = ("accesskey aria- aria-label aria-hidden aria-expanded aria-controls autocapitalize autofocus class contenteditable data- dir draggable hidden id inert inputmode lang name part popover role slot spellcheck style tabindex title translate").split(" ");
+        const globalAttrs = ("accesskey autocapitalize autofocus class contenteditable dir draggable enterkeyhint hidden id inert inputmode is itemid itemprop itemref itemscope itemtype lang nonce part popover role slot spellcheck style tabindex title translate virtualkeyboardpolicy writingsuggestions").split(" ");
+        const eventAttrs = ("onabort onafterprint onanimationend onanimationiteration onanimationstart onauxclick onbeforeinput onbeforematch onbeforeprint onbeforetoggle onbeforeunload onblur oncanplay oncanplaythrough onchange onclick onclose oncontextmenu oncopy oncuechange oncut ondblclick ondrag ondragend ondragenter ondragleave ondragover ondragstart ondrop ondurationchange onemptied onended onerror onfocus onformdata onhashchange oninput oninvalid onkeydown onkeypress onkeyup onlanguagechange onload onloadeddata onloadedmetadata onloadstart onmessage onmessageerror onmousedown onmouseenter onmouseleave onmousemove onmouseout onmouseover onmouseup onoffline ononline onpagehide onpageshow onpaste onpause onplay onplaying onpopstate onprogress onratechange onreset onresize onscroll onsecuritypolicyviolation onseeked onseeking onselect onslotchange onstalled onstorage onsubmit onsuspend ontimeupdate ontoggle onunhandledrejection onunload onvolumechange onwaiting onwheel onpointerdown onpointermove onpointerup onpointercancel onpointerenter onpointerleave onpointerover onpointerout ontouchstart ontouchmove ontouchend ontouchcancel ontransitionend").split(" ");
         const tagAttrs = {
-          a:"href target download rel hreflang type",
-          button:"autofocus disabled form formaction formmethod name type value",
-          form:"action autocomplete enctype method name novalidate target",
-          img:"alt decoding height loading src srcset width",
-          input:"accept autocomplete autofocus checked disabled max maxlength min minlength multiple name pattern placeholder readonly required step type value",
-          link:"href media rel sizes type",
-          meta:"charset content http-equiv name",
-          script:"async defer src type",
-          select:"autocomplete disabled multiple name required",
-          textarea:"autocomplete cols disabled maxlength name placeholder readonly required rows",
-          video:"autoplay controls height loop muted playsinline poster preload src width",
-          audio:"autoplay controls loop muted preload src",
+          a:"href target download ping rel hreflang type referrerpolicy",
+          area:"alt coords download href hreflang ping referrerpolicy rel shape target",
+          audio:"autoplay controls controlslist crossorigin loop muted preload src",
+          base:"href target",
+          button:"autofocus disabled form formaction formenctype formmethod formnovalidate formtarget name popovertarget popovertargetaction type value",
+          canvas:"height width",
+          data:"value",
+          del:"cite datetime",
+          details:"name open",
+          dialog:"open",
+          embed:"height src type width",
+          fieldset:"disabled form name",
+          form:"accept-charset action autocomplete enctype method name novalidate rel target",
+          iframe:"allow allowfullscreen height loading name referrerpolicy sandbox src srcdoc width",
+          img:"alt crossorigin decoding fetchpriority height ismap loading referrerpolicy sizes src srcset usemap width",
+          input:"accept alt autocomplete autofocus capture checked dirname disabled form formaction formenctype formmethod formnovalidate formtarget height list max maxlength min minlength multiple name pattern placeholder readonly required size src step type value width",
+          ins:"cite datetime",
+          label:"for form",
+          li:"value",
+          link:"as crossorigin disabled fetchpriority href hreflang imagesizes imagesrcset integrity media referrerpolicy rel sizes type",
+          map:"name",
+          meta:"charset content http-equiv media name",
+          meter:"high low max min optimum value",
+          object:"data form height name type usemap width",
+          ol:"reversed start type",
+          optgroup:"disabled label",
           option:"disabled label selected value",
+          output:"for form name",
+          param:"name value",
+          progress:"max value",
+          script:"async blocking crossorigin defer fetchpriority integrity nomodule referrerpolicy src type",
+          select:"autocomplete autofocus disabled form multiple name required size",
+          source:"height media sizes src srcset type width",
+          textarea:"autocomplete autofocus cols dirname disabled form maxlength minlength name placeholder readonly required rows wrap",
           td:"colspan headers rowspan",
-          th:"colspan headers rowspan scope",
+          th:"abbr colspan headers rowspan scope",
+          time:"datetime",
+          track:"default kind label src srclang",
+          video:"autoplay controls controlslist crossorigin height loop muted playsinline poster preload src width",
           svg:"height viewBox width xmlns fill stroke role",
           path:"d fill pathLength stroke stroke-width",
+          circle:"cx cy r fill stroke stroke-width",
+          rect:"height rx ry width x y fill stroke",
           div:"class id role style",
-          section:"class id aria-label",
-          img:"alt src width height loading"
+          section:"class id aria-label"
         };
         const cssProps = ("accent-color align-content align-items align-self animation appearance aspect-ratio backdrop-filter background background-color background-image background-position background-repeat background-size border border-bottom border-color border-radius border-style border-width bottom box-shadow box-sizing color column-gap content cursor display fill filter flex flex-basis flex-direction flex-flow flex-grow flex-shrink flex-wrap float font font-family font-size font-style font-weight gap grid grid-area grid-template grid-template-columns grid-template-rows height inset justify-content justify-items left letter-spacing line-height list-style margin margin-bottom margin-left margin-right margin-top max-height max-width min-height min-width object-fit opacity order outline overflow overflow-x overflow-y padding padding-bottom padding-left padding-right padding-top place-items position right row-gap text-align text-decoration text-overflow text-transform top transform transition user-select vertical-align visibility white-space width word-break z-index").split(" ");
         const cssValues = ("auto none normal inherit initial unset revert block inline inline-block flex inline-flex grid inline-grid contents hidden visible relative absolute fixed sticky static center start end space-between space-around space-evenly stretch baseline solid dashed dotted transparent currentColor cover contain repeat no-repeat pointer default not-allowed wrap nowrap column row bold italic uppercase lowercase capitalize border-box content-box").split(" ");
@@ -194,7 +220,7 @@
                 prefix = attr ? attr[1].toLowerCase() : "";
                 if (!attr && !/\s$/.test(open[2])) return { suggestions: [] };
                 if (attr) fromColumn = position.column - attr[1].length;
-                candidates = [...new Set([...globalAttrs, ...(tagAttrs[open[1].toLowerCase()]||"").split(" ").filter(Boolean)])];
+                candidates = [...new Set([...globalAttrs, ...eventAttrs, ...(tagAttrs[open[1].toLowerCase()]||"").split(" ").filter(Boolean)])];
                 detail = "HTML attribute";
               } else {
                 const tag = before.match(/<([a-z][a-z0-9-]*)?$/i);

@@ -334,7 +334,7 @@ button.addEventListener("click", () => {
               }).slice(0,50)
               .map(word => {
                 let text = word;
-                const isCssPropertySuggestion = language === "css" && /(?:^|[;{])\\s*[a-z-]*$/i.test(before);
+                const isCssPropertySuggestion = language === "css" && /(?:^|[;{])\s*[a-z-]*$/i.test(before);
                 if (isCssPropertySuggestion) text = word + ": ";
                 const prefixAlreadyHasBracket = /<[a-z]*$/i.test(before);
                 const inAttribute = language === "html" && /<[^>]*\s[a-z-]*$/i.test(before);
@@ -1885,12 +1885,14 @@ async function sendAiMessage(event) {
           hex.style.cssText="width:105px;padding:7px 9px;border:1px solid var(--line,#777);border-radius:6px;background:var(--input-bg,var(--panel,#222));color:var(--text,#ddd);font:13px ui-monospace,monospace;";
           const hint=document.createElement("span");hint.textContent="HEX";hint.style.cssText="opacity:.65;font-size:11px;";
           head.append(preview,hex,hint);panel.append(head);
-          const controls=document.createElement("div");controls.style.cssText="display:grid;grid-template-columns:minmax(0,1fr) 18px 18px;gap:10px;height:174px;";
+          const controls=document.createElement("div");controls.style.cssText="display:grid;grid-template-columns:minmax(0,1fr) 22px 22px;gap:12px;height:190px;align-items:stretch;";
           const sv=document.createElement("div");sv.setAttribute("aria-label","Saturation and brightness");
-          sv.style.cssText="position:relative;min-width:0;border-radius:6px;cursor:crosshair;touch-action:none;background:linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,hsl("+hsv.h+" 100% 50%));";
-          const marker=document.createElement("span");marker.style.cssText="position:absolute;width:13px;height:13px;border:2px solid white;border-radius:50%;box-shadow:0 1px 4px #0009;transform:translate(-50%,-50%);pointer-events:none;";sv.append(marker);
-          const hue=document.createElement("input");hue.type="range";hue.min="0";hue.max="360";hue.value=String(hsv.h);hue.setAttribute("aria-label","Hue");hue.style.cssText="writing-mode:vertical-lr;direction:rtl;width:18px;height:174px;margin:0;cursor:pointer;";
-          const alpha=document.createElement("input");alpha.type="range";alpha.min="0";alpha.max="100";alpha.value=String(Math.round(hsv.a*100));alpha.setAttribute("aria-label","Opacity");alpha.style.cssText="writing-mode:vertical-lr;direction:rtl;width:18px;height:174px;margin:0;cursor:pointer;";
+          sv.style.cssText="position:relative;min-width:0;border-radius:7px;cursor:crosshair;touch-action:none;user-select:none;background:linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,hsl("+hsv.h+" 100% 50%));";
+          const marker=document.createElement("span");marker.style.cssText="position:absolute;width:14px;height:14px;border:2px solid white;border-radius:50%;box-shadow:0 1px 4px #0009;transform:translate(-50%,-50%);pointer-events:none;";sv.append(marker);
+          const makeRail=(label,gradient)=>{const rail=document.createElement("div");rail.setAttribute("role","slider");rail.setAttribute("aria-label",label);rail.setAttribute("aria-valuemin","0");rail.setAttribute("aria-valuemax","100");rail.tabIndex=0;rail.style.cssText="position:relative;border-radius:7px;cursor:ns-resize;touch-action:none;user-select:none;background:"+gradient+";border:1px solid #8885;";const thumb=document.createElement("span");thumb.style.cssText="position:absolute;left:-3px;right:-3px;height:7px;top:0;border:1px solid white;border-radius:4px;background:#ffffff55;box-shadow:0 1px 4px #0008;pointer-events:none;";rail.append(thumb);return {rail,thumb};};
+          const hueControl=makeRail("Hue","linear-gradient(to bottom,#f00 0%,#ff0 17%,#0f0 33%,#0ff 50%,#00f 67%,#f0f 83%,#f00 100%)");
+          const alphaControl=makeRail("Opacity","linear-gradient(to bottom,transparent,#"+rgbHex(hsvToRgb(hsv)).slice(1)+"), repeating-conic-gradient(#aaa 0% 25%,#fff 0% 50%) 0/8px 8px");
+          const hue=hueControl.rail,alpha=alphaControl.rail;
           controls.append(sv,hue,alpha);panel.append(controls);
           const presets=document.createElement("div");presets.style.cssText="display:flex;flex-wrap:wrap;gap:6px;margin-top:11px;padding-top:10px;border-top:1px solid var(--line,#555);";
           const colors=["#000000","#434343","#666666","#999999","#b7b7b7","#cccccc","#ffffff","#800000","#ff0000","#ff9900","#ffff00","#00ff00","#00ffff","#4a86e8","#0000ff","#9900ff","#ff00ff","#e6b8af","#f4cccc","#fce5cd","#fff2cc","#d9ead3","#c9daf8","#d9d2e9"];
@@ -1899,7 +1901,7 @@ async function sendAiMessage(event) {
             const rgb=hsvToRgb(hsv),color=rgbHex(rgb);
             sv.style.background="linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,hsl("+hsv.h+" 100% 50%))";
             marker.style.left=(hsv.s*100)+"%";marker.style.top=((1-hsv.v)*100)+"%";
-            hue.value=String(Math.round(hsv.h));alpha.value=String(Math.round(hsv.a*100));
+            hue.setAttribute("aria-valuenow",String(Math.round(hsv.h)));alpha.setAttribute("aria-valuenow",String(Math.round(hsv.a*100)));hueControl.thumb.style.top=(hsv.h/360*100)+"%";alphaControl.thumb.style.top=((1-hsv.a)*100)+"%";alpha.style.background="linear-gradient(to bottom,transparent,"+color+"),repeating-conic-gradient(#aaa 0% 25%,#fff 0% 50%) 0/8px 8px";
             preview.style.background=color;hex.value=color;button.style.setProperty("--css-swatch",format());
           };
           const closePicker=()=>{
@@ -1918,8 +1920,10 @@ async function sendAiMessage(event) {
           sv.addEventListener("pointermove",event=>{if(dragging)setFromPoint(event);});
           sv.addEventListener("pointerup",event=>{if(!dragging)return;dragging=false;setFromPoint(event);});
           sv.addEventListener("pointercancel",()=>{dragging=false;});
-          hue.addEventListener("input",()=>{hsv.h=Number(hue.value);paint();});
-          alpha.addEventListener("input",()=>{hsv.a=Number(alpha.value)/100;paint();});
+          const railValue=(rail,event)=>{const r=rail.getBoundingClientRect();return clamp((event.clientY-r.top)/r.height);};
+          const bindRail=(rail,update)=>{let active=false;rail.addEventListener("pointerdown",event=>{active=true;rail.setPointerCapture(event.pointerId);update(railValue(rail,event));event.preventDefault();});rail.addEventListener("pointermove",event=>{if(active)update(railValue(rail,event));});rail.addEventListener("pointerup",event=>{if(active){update(railValue(rail,event));active=false;}});rail.addEventListener("pointercancel",()=>{active=false;});rail.addEventListener("keydown",event=>{if(event.key!=="ArrowUp"&&event.key!=="ArrowDown"&&event.key!=="Home"&&event.key!=="End")return;event.preventDefault();const current=rail===hue?hsv.h/360:hsv.a;const next=event.key==="Home"?0:event.key==="End"?1:clamp(current+(event.key==="ArrowUp"?0.01:-0.01));update(next);});};
+          bindRail(hue,n=>{hsv.h=n*360;paint();});
+          bindRail(alpha,n=>{hsv.a=1-n;paint();});
           hex.addEventListener("keydown",event=>{
             if(event.key==="Enter"){const v=hex.value.trim();if(/^#?(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)){hsv=rgbToHsv(toRgb(v.startsWith("#")?v:"#"+v));paint();commit();}else{hex.setCustomValidity("Enter a 3- or 6-digit HEX value.");hex.reportValidity();}}
             if(event.key==="Escape"){panel.style.display="none";cssColorPickerOpen=false;button.setAttribute("aria-expanded","false");}

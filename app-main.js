@@ -342,8 +342,8 @@ button.addEventListener("click", () => {
                 } else if (isHtmlTagSuggestion) {
                   const voidTags = ["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"];
                   if (word.toLowerCase() === "img") text = prefixAlreadyHasBracket ? 'img src="" alt="">' : '<img src="" alt="">';
-                  else if (word.toLowerCase() === "input") text = prefixAlreadyHasBracket ? 'input type="text" name="" size="">' : '<input type="text" name="" size="">';
-                  else if (word.toLowerCase() === "form") text = prefixAlreadyHasBracket ? 'form name="" type="" size=""></form>' : '<form name="" type="" size=""></form>';
+                  else if (word.toLowerCase() === "input") text = prefixAlreadyHasBracket ? 'input type="" name="" size="">' : '<input type="" name="" size="">';
+                  else if (word.toLowerCase() === "form") text = prefixAlreadyHasBracket ? 'form></form>' : '<form></form>';
                   else if (voidTags.includes(word)) text = prefixAlreadyHasBracket ? word + ">" : "<" + word + ">";
                   else text = (prefixAlreadyHasBracket ? word + ">" : "<" + word + ">") + "</" + word + ">";
                 }

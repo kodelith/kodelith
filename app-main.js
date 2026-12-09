@@ -1870,7 +1870,7 @@ async function sendAiMessage(event) {
           const picker=document.createElement("input");picker.type="color";
           picker.value=(()=>{const probe=document.createElement("span");probe.style.color=value;probe.hidden=true;document.body.append(probe);const computed=getComputedStyle(probe).color;probe.remove();const nums=computed.match(/\\d+/g);return nums&&nums.length>=3?"#"+nums.slice(0,3).map(n=>Number(n).toString(16).padStart(2,"0")).join(""):"#000000";})();
           picker.style.cssText="width:38px;height:26px;padding:0;border:0;background:transparent;cursor:pointer;";
-          picker.addEventListener("input",()=>applyColor(picker.value));picker.addEventListener("click",event=>event.stopPropagation());
+          picker.addEventListener("change",()=>applyColor(picker.value));picker.addEventListener("click",event=>event.stopPropagation());
           custom.append(picker);panel.append(custom);button.append(panel);
           button.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();const opening=panel.style.display==="none";document.querySelectorAll(".kodelith-color-picker").forEach(other=>{if(other!==panel)other.style.display="none";});panel.style.display=opening?"grid":"none";button.setAttribute("aria-expanded",String(opening));cssColorPickerOpen=opening;});
           panel.addEventListener("click",event=>event.stopPropagation());

@@ -1848,7 +1848,7 @@ async function sendAiMessage(event) {
           button.type="button";button.className="css-color-decoration";
           button.style.setProperty("--css-swatch",value);
           button.title="Choose CSS color";button.setAttribute("aria-label","Choose CSS color");
-          if(codeMirror)button.style.cssText+=";position:relative;left:auto;top:auto;display:inline-block;vertical-align:middle;margin:0 4px;width:13px;height:13px;flex:none;";
+          if(codeMirror)button.style.cssText+=";width:13px;height:13px;padding:0;margin:0 4px;flex:none;";
           const panel=document.createElement("div");
           panel.className="kodelith-color-picker";
           panel.style.cssText="position:absolute;z-index:100000;top:20px;left:0;width:min(520px,calc(100vw - 32px));padding:12px;background:var(--panel-raised,#252526);color:var(--text,#ddd);border:1px solid var(--line,#555);border-radius:12px;box-shadow:0 12px 36px #0005;display:none;box-sizing:border-box;font:13px system-ui,sans-serif;";

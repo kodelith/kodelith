@@ -407,6 +407,35 @@ button.addEventListener("click", () => {
           };
           codeMirror.on("keydown", (cm,event) => {
             const file = (elements.editor.dataset.file || currentProject()?.activeFile || "").toLowerCase();
+            // Emmet-style stylesheet shortcuts: type link:css or .style.css, then Tab.
+            if (event.key === "Tab" && !event.shiftKey && /\\.html?$/i.test(file) && !cm.somethingSelected()) {
+              const cursor = cm.getCursor();
+              const line = cm.getLine(cursor.line);
+              const before = line.slice(0,cursor.ch);
+              const after = line.slice(cursor.ch);
+              const cssLink = before.match(/(?:^|\\s)(link:css|\\.style\\.css)$/i);
+              if (cssLink && /^\\s*$/.test(after)) {
+                const abbreviation = cssLink[1];
+                const startCh = before.length - abbreviation.length;
+                const project = currentProject();
+                if (project) {
+                  // Keep the stylesheet path predictable and ensure the linked file exists.
+                  if (!Object.hasOwn(project.files,"style.css")) {
+                    project.files["style.css"] = "/* Add your styles here */\\n";
+                    if (!Array.isArray(project.openFiles)) project.openFiles = [];
+                    if (!project.openFiles.includes("style.css")) project.openFiles.push("style.css");
+                    scheduleSave();
+                  }
+                  const snippet = '<link rel="stylesheet" href="style.css">';
+                  cm.replaceRange(snippet,{line:cursor.line,ch:startCh},cursor,"+input");
+                  cm.setCursor({line:cursor.line,ch:startCh+snippet.length});
+                  event.preventDefault();event.stopPropagation();
+                  saveEditorValue();
+                  showToast("Linked style.css to this HTML file.");
+                  return;
+                }
+              }
+            }
             if (event.key === "Enter" && !event.shiftKey && /\.html?$/i.test(file) && !cm.somethingSelected()) {
               const cursor = cm.getCursor(), line = cm.getLine(cursor.line), before = line.slice(0,cursor.ch), after = line.slice(cursor.ch);
               const match = before.match(/(?:^|\s)((?:[A-Za-z][\w:-]*)?(?:[.#][\w-]+)+(?:\s+[A-Za-z][\w:-]*)?(?:\*\d+)?)$/);

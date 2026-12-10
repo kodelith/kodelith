@@ -398,6 +398,16 @@
         // Let Monaco handle normal Tab indentation and accept visible suggestions.
       });
 
+      // Open HTML suggestions immediately after typed letters (for example, "d" -> "div").
+      // This explicitly requests the native Monaco list instead of relying only on
+      // provider trigger-character behavior, which can vary across editor setups.
+      this.editor.onDidType(text => {
+        const model = this.editor.getModel();
+        if (model && model.getLanguageId() === "html" && /^[a-z]$/i.test(text)) {
+          this.editor.trigger("kodelith-html-autocomplete", "editor.action.triggerSuggest", {});
+        }
+      });
+
       this.editor.onDidChangeModelContent(() => {
         if (!this.suppressChanges) {
           const event = typeof Event === "function" ? new Event("input", { bubbles: true }) : null;

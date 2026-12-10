@@ -2009,7 +2009,6 @@ async function sendAiMessage(event) {
             if(event.key==="Escape"){closePicker();}
           });
           hex.addEventListener("blur",()=>{if(committed)return;const v=hex.value.trim();if(/^#?(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)){hsv=rgbToHsv(toRgb(v.startsWith("#")?v:"#"+v));paint();}});
-          colors.forEach(color=>{const sw=document.createElement("button");sw.type="button";sw.title=color;sw.setAttribute("aria-label",color);sw.style.cssText="width:19px;height:19px;padding:0;border:1px solid #8888;border-radius:50%;background:"+color+";cursor:pointer;";sw.addEventListener("click",()=>{hsv=rgbToHsv(toRgb(color));paint();});presets.append(sw);});
           panel.append(presets);
           const actions=document.createElement("div");
           actions.style.cssText="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;";

@@ -88,8 +88,8 @@
         formatOnPaste: false,
         suggestOnTriggerCharacters: true,
         quickSuggestions: { other: true, comments: false, strings: true },
-        acceptSuggestionOnEnter: "on",
-        tabCompletion: "off",
+        acceptSuggestionOnEnter: "off",
+        tabCompletion: "on",
         snippetSuggestions: "top",
         wordBasedSuggestions: "currentDocument",
         suggest: { showWords: true, showSnippets: true, localityBonus: true, shareSuggestSelections: true, filterGraceful: true },
@@ -325,35 +325,6 @@
 
       this.editor.onKeyDown(event => {
         const model = this.editor.getModel();
-        if (event.keyCode === monaco.KeyCode.Enter && model.getLanguageId() === "html") {
-          const selection=this.editor.getSelection(), position=this.editor.getPosition(), line=model.getLineContent(position.lineNumber);
-          const before=line.slice(0,position.column-1), after=line.slice(position.column-1);
-          const match=selection&&selection.isEmpty()&&before.match(/(?:^|\s)((?:[A-Za-z][\w:-]*)?(?:[.#][\w-]+)+(?:\s+[A-Za-z][\w:-]*)?(?:\*\d+)?)$/);
-          if(match){
-            const abbreviation=match[1], abbreviationStart=before.length-abbreviation.length, parts=abbreviation.split(/\s+/);
-            const parsed=parts[0].replace(/\*\d+$/,"").match(/^([A-Za-z][\w:-]*)?((?:[.#][\w-]+)+)$/);
-            if(parsed){
-              const tag=parts[1]||parsed[1]||"div",selectors=parsed[2],id=(selectors.match(/#([\w-]+)/)||[])[1];
-              const classes=[...selectors.matchAll(/\.([\w-]+)/g)].map(x=>x[1]);
-              const attrs=(id?' id="'+id+'"':"")+(classes.length?' class="'+classes.join(" ")+'"':"");
-              const count=Math.max(1,Math.min(50,Number((abbreviation.match(/\*(\d+)$/)||[])[1]||1)));
-              const voidTags=new Set(["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"]);
-              const indent=(line.match(/^\s*/)||[""])[0];
-              const standalone=/^\s*$/.test(before.slice(0,abbreviationStart))&&/^\s*$/.test(after);
-              let block,offset;
-              if(tag.toLowerCase()==="img"){block='<img'+attrs+' src="" alt="">';offset=block.indexOf('src="')+5;}
-              else if(voidTags.has(tag.toLowerCase())){block="<"+tag+attrs+">";offset=block.length;}
-              else if(standalone){block="<"+tag+attrs+">\n"+indent+"  \n"+indent+"</"+tag+">";offset=block.indexOf("\n")+1+indent.length+2;}
-              else{block="<"+tag+attrs+"></"+tag+">";offset=("<"+tag+attrs+">").length;}
-              const expanded=Array.from({length:count},()=>block).join("\n"+indent),startColumn=position.column-abbreviation.length;
-              const startOffset=model.getOffsetAt({lineNumber:position.lineNumber,column:startColumn});
-              this.editor.executeEdits("kodelith-emmet-enter",[{range:new monaco.Range(position.lineNumber,startColumn,position.lineNumber,position.column),text:expanded,forceMoveMarkers:true}]);
-              if (block.includes("\n") && standalone) this.editor.setPosition(new monaco.Position(position.lineNumber+1, indent.length+3));
-              else this.editor.setPosition(model.getPositionAt(startOffset+offset));
-              event.preventDefault();event.stopPropagation();return;
-            }
-          }
-        }
         if (event.keyCode !== monaco.KeyCode.Tab || model.getLanguageId() !== "html") return;
         const selection = this.editor.getSelection();
         const position = this.editor.getPosition();
@@ -404,10 +375,14 @@
               const voidTags = new Set(["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"]);
               const indent = (line.match(/^\s*/)||[""])[0], after = line.slice(position.column-1);
               const standalone = /^\s*$/.test(before.slice(0,abbreviationStart)) && /^\s*$/.test(after);
+              const optimized = (() => {
+                try { return localStorage.getItem("kodelith-optimized-autocomplete") !== "false"; }
+                catch { return true; }
+              })();
               let block, offset;
               if(tag.toLowerCase()==="img"){block='<img'+attributes+' src="" alt="">';offset=block.indexOf('src="')+5;}
               else if(voidTags.has(tag.toLowerCase())){block="<"+tag+attributes+">";offset=block.length;}
-              else if(standalone){block="<"+tag+attributes+">\n"+indent+"  \n"+indent+"</"+tag+">";offset=block.indexOf("\n")+1+indent.length+2;}
+              else if(standalone && optimized){block="<"+tag+attributes+">\n"+indent+"  \n"+indent+"</"+tag+">";offset=block.indexOf("\n")+1+indent.length+2;}
               else{block="<"+tag+attributes+"></"+tag+">";offset=("<"+tag+attributes+">").length;}
               const expanded=Array.from({length:count},()=>block).join("\n"+indent);
               const startColumn=position.column-abbreviation.length;
@@ -420,10 +395,7 @@
           }
         }
 
-        const range = selection || new monaco.Selection(position.lineNumber, position.column, position.lineNumber, position.column);
-        this.editor.executeEdits("kodelith-tab-indent", [{ range, text: "  ", forceMoveMarkers: true }]);
-        event.preventDefault();
-        event.stopPropagation();
+        // Let Monaco handle normal Tab indentation and accept visible suggestions.
       });
 
       this.editor.onDidChangeModelContent(() => {

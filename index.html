@@ -1650,6 +1650,114 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
 .CodeMirror.cm-s-kodelith-high-contrast{background:#000;color:#fff}.CodeMirror.cm-s-kodelith-high-contrast .CodeMirror-gutters{background:#101010;border-color:#666}.CodeMirror.cm-s-kodelith-high-contrast .cm-keyword{color:#ff0}.CodeMirror.cm-s-kodelith-high-contrast .cm-def{color:#0ff}.CodeMirror.cm-s-kodelith-high-contrast .cm-string{color:#0f0}.CodeMirror.cm-s-kodelith-high-contrast .cm-comment{color:#aaa}
 .CodeMirror.cm-s-kodelith-light{background:#fff;color:#242424}.CodeMirror.cm-s-kodelith-light .CodeMirror-gutters{background:#f3f3f3;border-color:#ddd}.CodeMirror.cm-s-kodelith-light .cm-keyword{color:#0000ff}.CodeMirror.cm-s-kodelith-light .cm-def{color:#795e26}.CodeMirror.cm-s-kodelith-light .cm-string{color:#a31515}.CodeMirror.cm-s-kodelith-light .cm-comment{color:#008000}
 </style>
+
+<!-- Kodelith motion system: consistent, visible, lightweight transitions -->
+<style id="kodelith-motion-system">
+  :root {
+    --motion-fast: 140ms;
+    --motion-normal: 220ms;
+    --motion-slow: 280ms;
+    --motion-ease: cubic-bezier(.2,.75,.25,1);
+    --motion-pop: cubic-bezier(.18,.85,.25,1.18);
+  }
+
+  /* Buttons: clear hover and press feedback without shifting surrounding UI. */
+  button, [role="button"], .top-action, .toolbar-button, .activity-button,
+  .tab-close, .split-editor-toolbar button {
+    transition:
+      color var(--motion-fast) var(--motion-ease),
+      background-color var(--motion-fast) var(--motion-ease),
+      border-color var(--motion-fast) var(--motion-ease),
+      box-shadow var(--motion-fast) var(--motion-ease),
+      opacity var(--motion-fast) var(--motion-ease),
+      transform var(--motion-fast) var(--motion-ease);
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:active:not(:disabled), [role="button"]:active,
+  .top-action:active:not(:disabled), .toolbar-button:active,
+  .activity-button:active, .tab-close:active {
+    transform: scale(.96);
+  }
+  button:focus-visible, [role="button"]:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 78%, white);
+    outline-offset: 2px;
+  }
+
+  /* File tabs: animate newly opened tabs and active-state changes. */
+  .tab {
+    transform-origin: left center;
+    transition:
+      background-color var(--motion-normal) var(--motion-ease),
+      color var(--motion-normal) var(--motion-ease),
+      border-color var(--motion-normal) var(--motion-ease),
+      box-shadow var(--motion-normal) var(--motion-ease),
+      opacity var(--motion-normal) var(--motion-ease),
+      transform var(--motion-normal) var(--motion-ease) !important;
+  }
+  .tab.active { animation: kodelith-tab-open 220ms var(--motion-pop) both; }
+  .tab-close:hover { transform: scale(1.08); }
+  @keyframes kodelith-tab-open {
+    from { opacity: .35; transform: translateY(5px) scale(.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  /* Side panels and drawers. */
+  .ai-panel {
+    transition:
+      transform var(--motion-slow) var(--motion-ease),
+      opacity var(--motion-slow) var(--motion-ease),
+      box-shadow var(--motion-slow) var(--motion-ease) !important;
+    will-change: transform, opacity;
+  }
+  .ai-panel:not([hidden]) { animation: kodelith-panel-in var(--motion-slow) var(--motion-ease) both !important; }
+  @keyframes kodelith-panel-in {
+    from { opacity: 0; transform: translateX(18px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  .workspace { transition: margin-right var(--motion-slow) var(--motion-ease) !important; }
+
+  /* Dialogs, command palette and floating panels. */
+  .modal-backdrop, #friendPreviewBackdrop {
+    animation: kodelith-backdrop-in 180ms ease-out both;
+  }
+  .modal, .command-palette, .diagnostics-panel, .confirm-dialog {
+    transform-origin: center;
+    animation: kodelith-dialog-in 220ms var(--motion-pop) both;
+  }
+  @keyframes kodelith-backdrop-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes kodelith-dialog-in {
+    from { opacity: 0; transform: translateY(10px) scale(.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  /* File rows, menu items and preview controls. */
+  .file-row, .project-item, .toolbar-button, .preview-toolbar button,
+  .command-palette button, .modal button {
+    transition:
+      background-color var(--motion-fast) var(--motion-ease),
+      color var(--motion-fast) var(--motion-ease),
+      border-color var(--motion-fast) var(--motion-ease),
+      box-shadow var(--motion-fast) var(--motion-ease),
+      transform var(--motion-fast) var(--motion-ease) !important;
+  }
+  .file-row:hover, .project-item:hover { transform: translateX(2px); }
+
+  /* Keep motion smooth on low-power devices and respect accessibility settings. */
+  .ai-panel, .modal, .command-palette, .diagnostics-panel,
+  .file-row, .project-item, .tab { backface-visibility: hidden; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: .01ms !important;
+    }
+  }
+</style>
+
 </head>
 <body>
   <div class="app">

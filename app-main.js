@@ -290,43 +290,58 @@ button.addEventListener("click", () => {
           };
           const getKodelithHints = cm => {
             const cursor = cm.getCursor();
-            const before = cm.getLine(cursor.line).slice(0, cursor.ch);
+            const line = cm.getLine(cursor.line);
+            const before = line.slice(0, cursor.ch);
             const file = (elements.editor.dataset.file || currentProject()?.activeFile || "").toLowerCase();
             const language = /\.css$/i.test(file) ? "css" : /\.(js|mjs|cjs|ts|tsx|jsx)$/i.test(file) ? "javascript" : /\.(c|h|cc|cpp|cxx|hpp)$/i.test(file) ? "c" : "html";
             let token = "";
             let words = [];
+            let mode = "";
+            let insertionFor = word => word;
+            let cursorFor = insertion => insertion.length;
+
             if (language === "html") {
-              const tag = before.match(/<([a-z][a-z0-9-]*)?$/i);
-              const attr = before.match(/<[^>]*\s([a-z-]*)$/i);
-              const word = before.match(/[\w-]+$/);
-              if (tag) { token = tag[1] || ""; words = kodelithHints.htmlTags.split(/\s+/); }
-              else if (attr) { token = attr[1] || ""; words = kodelithHints.htmlAttrs.split(/\s+/); }
-              else if (word) { token = word[0]; words = (kodelithHints.htmlTags + " " + kodelithHints.htmlAttrs).split(/\s+/); }
+              const tagMatch = before.match(/<([a-z][a-z0-9:-]*)?$/i);
+              const attrMatch = before.match(/<([a-z][a-z0-9:-]*)\b[^>]*\s([a-z_:][\w:.-]*)?$/i);
+              if (tagMatch) {
+                mode = "tag";
+                token = tagMatch[1] || "";
+                words = kodelithHints.htmlTags.split(/\s+/);
+              } else if (attrMatch && !/\/\s*$/.test(before)) {
+                mode = "attribute";
+                token = attrMatch[2] || "";
+                words = (kodelithHints.htmlAttrs + " " + kodelithHints.htmlEventAttrs).split(/\s+/);
+              }
             } else if (language === "css") {
-              const value = before.match(/([a-z-]+)\s*:\s*([\w-]*)$/i);
-              const property = before.match(/(?:^|[;{])\s*([a-z-]*)$/i);
-              const word = before.match(/[\w-]+$/);
-              if (value) { token = value[2]; words = kodelithHints.cssValues.split(/\s+/); }
-              else if (property) { token = property[1]; words = kodelithHints.cssProps.split(/\s+/); }
-              else if (word) { token = word[0]; words = (kodelithHints.cssProps + " " + kodelithHints.cssValues).split(/\s+/); }
+              const valueMatch = before.match(/(?:^|[;{])\s*[-\w]+\s*:\s*([-\w]*)$/i);
+              const propertyMatch = before.match(/(?:^|[;{])\s*([-\w]*)$/i);
+              if (valueMatch) {
+                mode = "css-value";
+                token = valueMatch[1] || "";
+                words = kodelithHints.cssValues.split(/\s+/);
+              } else if (propertyMatch) {
+                mode = "css-property";
+                token = propertyMatch[1] || "";
+                words = kodelithHints.cssProps.split(/\s+/);
+              }
             } else if (language === "c") {
+              mode = "word";
               const word = before.match(/[A-Za-z_][\w]*$/);
               const cWords = "auto break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while _Bool _Complex _Imaginary alignas alignof bool true false NULL size_t ptrdiff_t FILE EOF stdin stdout stderr printf fprintf sprintf snprintf scanf fscanf sscanf getchar putchar puts fputs fopen fclose fread fwrite malloc calloc realloc free memset memcpy memmove memcmp strlen strcmp strncmp strcpy strncpy strcat strchr strstr perror exit EXIT_SUCCESS EXIT_FAILURE assert qsort bsearch time clock sqrt pow abs fabs rand srand";
               if (word) { token = word[0]; words = cWords.split(/\s+/); }
             } else {
+              mode = "word";
               const word = before.match(/[A-Za-z_$][\w$]*$/);
               if (word) { token = word[0]; words = (kodelithHints.jsWords + " console document window navigator localStorage sessionStorage fetch").split(/\s+/); }
             }
-            if (!token && !/[<.]$/.test(before)) return null;
-            if (language === "html" && /<[^>]*\s[a-z-]*$/i.test(before)) {
-              words = (kodelithHints.htmlAttrs + " " + kodelithHints.htmlEventAttrs).split(/\s+/);
-            }
+
+            if (!mode || (!token && !/[<.]$/.test(before))) return null;
+
             const unique = [...new Set(words.filter(Boolean))];
             const popularHtmlTags = ["div","p","span","a","img","button","h1","h2","h3","section","header","footer","nav","main","ul","li","input","form","label","article","br","strong","script","style"];
-            const isHtmlTagSuggestion = language === "html" && (/<[a-z]*$/i.test(before) || !/<[^>]*$/.test(before));
             const matches = unique.filter(word => word.toLowerCase().startsWith(token.toLowerCase()))
               .sort((a,b) => {
-                if (isHtmlTagSuggestion) {
+                if (mode === "tag") {
                   const ai = popularHtmlTags.indexOf(a.toLowerCase()), bi = popularHtmlTags.indexOf(b.toLowerCase());
                   if (ai !== bi) return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
                 }
@@ -334,46 +349,63 @@ button.addEventListener("click", () => {
               }).slice(0,50)
               .map(word => {
                 let text = word;
-                const isCssPropertySuggestion = language === "css" && /(?:^|[;{])\s*[a-z-]*$/i.test(before);
-                if (isCssPropertySuggestion) text = word + ": ";
-                const prefixAlreadyHasBracket = /<[a-z]*$/i.test(before);
-                const inAttribute = language === "html" && /<[^>]*\s[a-z-]*$/i.test(before);
-                if (inAttribute) {
-                  const attrValues = { name: 'name=""', type: 'type=""', size: 'size=""', id: 'id=""', class: 'class=""', value: 'value=""', placeholder: 'placeholder=""', action: 'action=""', method: 'method="get"', enctype: 'enctype="multipart/form-data"', autocomplete: 'autocomplete="on"' };
-                  if (attrValues[word.toLowerCase()]) text = attrValues[word.toLowerCase()];
-                } else if (isHtmlTagSuggestion) {
-                  const voidTags = ["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"];
-                  if (word.toLowerCase() === "img") text = prefixAlreadyHasBracket ? 'img src="" alt="">' : '<img src="" alt="">';
-                  else if (word.toLowerCase() === "input") text = prefixAlreadyHasBracket ? 'input type="" size="">' : '<input type="" size="">';
-                  else if (word.toLowerCase() === "form") text = prefixAlreadyHasBracket ? 'form></form>' : '<form></form>';
-                  else if (voidTags.includes(word)) text = prefixAlreadyHasBracket ? word + ">" : "<" + word + ">";
-                  else text = (prefixAlreadyHasBracket ? word + ">" : "<" + word + ">") + "</" + word + ">";
+                let cursorOffset = word.length;
+
+                if (mode === "css-property") {
+                  text = word + ": ";
+                  cursorOffset = text.length;
+                } else if (mode === "attribute") {
+                  const booleanAttrs = new Set(["autofocus","autoplay","checked","controls","disabled","hidden","multiple","muted","novalidate","readonly","required","selected","open","defer","async","download","ismap","loop","reversed","scoped"]);
+                  const values = {
+                    for: 'for=""', name: 'name=""', type: 'type=""', size: 'size=""',
+                    id: 'id=""', class: 'class=""', value: 'value=""',
+                    placeholder: 'placeholder=""', action: 'action=""',
+                    method: 'method="get"', enctype: 'enctype="multipart/form-data"',
+                    autocomplete: 'autocomplete="on"', href: 'href=""', src: 'src=""',
+                    alt: 'alt=""', title: 'title=""', target: 'target="_self"',
+                    rel: 'rel=""', role: 'role=""', width: 'width=""', height: 'height=""',
+                    min: 'min=""', max: 'max=""', step: 'step=""',
+                    minlength: 'minlength=""', maxlength: 'maxlength=""',
+                    pattern: 'pattern=""', rows: 'rows=""', cols: 'cols=""',
+                    accept: 'accept=""', 'aria-label': 'aria-label=""'
+                  };
+                  if (values[word.toLowerCase()]) {
+                    text = values[word.toLowerCase()];
+                    const quote = text.indexOf('""');
+                    cursorOffset = quote >= 0 ? quote + 1 : text.length;
+                  } else if (booleanAttrs.has(word.toLowerCase())) {
+                    text = word;
+                    cursorOffset = text.length;
+                  }
+                } else if (mode === "tag") {
+                  const tag = word.toLowerCase();
+                  if (tag === "img") { text = 'img src="" alt="">'; cursorOffset = text.indexOf('src=""') + 5; }
+                  else if (tag === "input") { text = 'input type="text" name="" required>'; cursorOffset = text.indexOf('name=""') + 6; }
+                  else if (tag === "form") { text = 'form action="" method="get"></form>'; cursorOffset = text.indexOf('action=""') + 8; }
+                  else if (tag === "label") { text = 'label for=""></label>'; cursorOffset = text.indexOf('for=""') + 5; }
+                  else {
+                    const voidTags = new Set(["area","base","br","col","embed","hr","link","meta","source","track","wbr"]);
+                    if (voidTags.has(tag)) { text = word + ">"; cursorOffset = text.length; }
+                    else { text = word + "></" + word + ">"; cursorOffset = word.length + 1; }
+                  }
                 }
+
                 return {
-                  text, displayText:word, className:"kodelith-hint-item",
+                  text, displayText: word, className: "kodelith-hint-item",
                   hint(cm, data, completion) {
                     const from = data.from, to = data.to;
-                    const insertion = completion.text;
                     const start = cm.indexFromPos(from);
-                    cm.replaceRange(insertion, from, to, "complete");
-                    const isImageTag = /^<?img\b/i.test(insertion);
-                    const isPairedTag = isHtmlTagSuggestion && !isImageTag && !/^(?:<)?(?:area|base|br|col|embed|hr|input|link|meta|source|track|wbr)>?$/i.test(insertion);
-                    const innerIndent = (cm.getLine(cursor.line).match(/^\s*/)||[""])[0] + "  ";
-                    const namedValue = insertion.indexOf('name="');
-                    const genericValue = /^(?:name|type|size|id|class|value|placeholder|action|method|enctype)=""/.test(insertion);
-                    const attrQuote = insertion.match(/(?:name|type|size|id|class|value|placeholder|action|method|enctype)=""/);
-                    const cursorOffset = isCssPropertySuggestion ? insertion.length : isImageTag ? insertion.indexOf('src="') + 5 : namedValue >= 0 ? namedValue + 6 : genericValue && attrQuote ? insertion.indexOf(attrQuote[0]) + attrQuote[0].indexOf('"') + 1 : isPairedTag && insertion.includes("\n") ? insertion.indexOf("\n") + 1 + innerIndent.length : isPairedTag ? insertion.indexOf(">") + 1 : insertion.length;
-                    if (isPairedTag && insertion.includes("\n")) {
-                      const startPos = cm.posFromIndex(start);
-                      const lineIndent = (cm.getLine(startPos.line).match(/^\s*/)||[""])[0];
-                      cm.setCursor({line:startPos.line+1,ch:lineIndent.length+2});
-                    } else {
-                      cm.setCursor(cm.posFromIndex(start + Math.max(0, cursorOffset)));
-                    }
+                    cm.replaceRange(completion.text, from, to, "complete");
+                    cm.setCursor(cm.posFromIndex(start + Math.max(0, cursorOffset)));
                   }
                 };
               });
-            return matches.length ? {list:matches, from:CodeMirror.Pos(cursor.line,cursor.ch-token.length), to:cursor} : null;
+
+            return matches.length ? {
+              list: matches,
+              from: CodeMirror.Pos(cursor.line, cursor.ch - token.length),
+              to: cursor
+            } : null;
           };
           codeMirror.on("keydown", (cm,event) => {
             const file = (elements.editor.dataset.file || currentProject()?.activeFile || "").toLowerCase();
@@ -4904,6 +4936,8 @@ async function sendAiMessage(event) {
         requestAnimationFrame(() => { codeMirror?.refresh(); splitCodeMirror?.refresh(); });
       });
       document.addEventListener("keydown", event => {
+        // Find is reserved for the editor/browser search. Formatting is Option+Shift+F only.
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") return;
         if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "p") {
           event.preventDefault();
           if (elements.commandPaletteBackdrop.hidden) openCommandPalette();

@@ -204,7 +204,7 @@
         const cWords = ("auto break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while printf scanf malloc calloc realloc free strlen strcmp strcpy memcpy fopen fclose fread fwrite NULL size_t FILE bool true false").split(" ");
         const completionKind = monaco.languages.CompletionItemKind;
         const customProvider = language => ({
-          triggerCharacters: language === "html" ? ["<", " ", "="] : language === "css" ? [":", "-", " "] : [".", "("],
+          triggerCharacters: language === "html" ? ["<", " ", "=", ..."abcdefghijklmnopqrstuvwxyz"] : language === "css" ? [":", "-", " "] : [".", "("],
           provideCompletionItems(model, position) {
             const line = model.getLineContent(position.lineNumber);
             const before = model.getValueInRange({ startLineNumber: 1, startColumn: 1, endLineNumber: position.lineNumber, endColumn: position.column });

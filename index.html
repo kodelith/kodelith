@@ -1758,6 +1758,17 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
   }
 </style>
 
+
+<style id="kodelith-tab-close-motion">
+  .tab.tab-closing {
+    pointer-events: none !important;
+    animation: kodelith-tab-close 150ms cubic-bezier(.4,0,.8,.3) both !important;
+  }
+  @keyframes kodelith-tab-close {
+    to { opacity: 0; transform: translateX(-9px) scale(.94); }
+  }
+</style>
+
 </head>
 <body>
   <div class="app">

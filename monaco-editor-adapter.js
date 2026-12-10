@@ -307,7 +307,7 @@
                   // Optimized completion expands a standalone HTML element as a
                   // a three-line block, keeping both tags aligned and the cursor inside.
                   insertText = optimized && standalone
-                    ? opening + "\n  $0\n</" + label + ">"
+                    ? opening + "\n" + indent + "  $0\n" + indent + "</" + label + ">"
                     : opening + "$0</" + label + ">";
                 }
               }

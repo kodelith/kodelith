@@ -408,6 +408,15 @@
         }
       });
 
+      // Tab accepts the highlighted completion only while Monaco suggestions are visible.
+      this.editor.addAction({
+        id: "kodelith-accept-suggestion-with-tab",
+        label: "Accept autocomplete suggestion",
+        keybindings: [monaco.KeyCode.Tab],
+        precondition: "suggestWidgetVisible",
+        run: editor => editor.trigger("kodelith-autocomplete", "acceptSelectedSuggestion", {})
+      });
+
       this.editor.onDidChangeModelContent(() => {
         if (!this.suppressChanges) {
           const event = typeof Event === "function" ? new Event("input", { bubbles: true }) : null;

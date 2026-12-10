@@ -408,30 +408,33 @@ button.addEventListener("click", () => {
           codeMirror.on("keydown", (cm,event) => {
             const file = (elements.editor.dataset.file || currentProject()?.activeFile || "").toLowerCase();
             // Emmet-style stylesheet shortcuts: type link:css or .style.css, then Tab.
-            if (event.key === "Tab" && !event.shiftKey && /\\.html?$/i.test(file) && !cm.somethingSelected()) {
+            if (event.key === "Tab" && !event.shiftKey && /\.html?$/i.test(file) && !cm.somethingSelected()) {
               const cursor = cm.getCursor();
               const line = cm.getLine(cursor.line);
               const before = line.slice(0,cursor.ch);
               const after = line.slice(cursor.ch);
-              const cssLink = before.match(/(?:^|\\s)(link:css|\\.style\\.css)$/i);
-              if (cssLink && /^\\s*$/.test(after)) {
+              const cssLink = before.match(/(?:^|\s)(link:css|\.style\.css)$/i);
+              if (cssLink && /^\s*$/.test(after)) {
                 const abbreviation = cssLink[1];
                 const startCh = before.length - abbreviation.length;
                 const project = currentProject();
                 if (project) {
-                  // Keep the stylesheet path predictable and ensure the linked file exists.
-                  if (!Object.hasOwn(project.files,"style.css")) {
-                    project.files["style.css"] = "/* Add your styles here */\\n";
+                  const htmlPath = file;
+                  const folder = htmlPath.includes("/") ? htmlPath.slice(0,htmlPath.lastIndexOf("/") + 1) : "";
+                  const stylePath = folder + "style.css";
+                  if (typeof project.files[stylePath] !== "string") {
+                    project.files[stylePath] = "/* Add your styles here */\n";
                     if (!Array.isArray(project.openFiles)) project.openFiles = [];
-                    if (!project.openFiles.includes("style.css")) project.openFiles.push("style.css");
+                    if (!project.openFiles.includes(stylePath)) project.openFiles.push(stylePath);
                     scheduleSave();
                   }
-                  const snippet = '<link rel="stylesheet" href="style.css">';
+                  const snippet = '<link rel="stylesheet" href="' + stylePath + '">';
                   cm.replaceRange(snippet,{line:cursor.line,ch:startCh},cursor,"+input");
                   cm.setCursor({line:cursor.line,ch:startCh+snippet.length});
                   event.preventDefault();event.stopPropagation();
                   saveEditorValue();
-                  showToast("Linked style.css to this HTML file.");
+                  buildPreview(htmlPath);
+                  showToast("Created and linked " + stylePath + ".");
                   return;
                 }
               }
@@ -2271,7 +2274,7 @@ async function sendAiMessage(event) {
         const linkedScripts = [];
         html = html.replace(/<link\b[^>]*\bhref\s*=\s*(["'])(.*?)\1[^>]*>/gi,(tag,q,href)=>{
           if(!/\.css(?:$|[?#])/i.test(href))return tag;
-          const path=resolvePreviewAsset(fileName,href),fallback=String(href).split(/[?#]/)[0].replace(/^\.\//,""),content=typeof files[path]==="string"?files[path]:files[fallback];
+          const path=resolvePreviewAsset(fileName,href),fallback=String(href).split(/[?#]/)[0].replace(/^\.\//,""),rootFallback=fallback.replace(/^.*\//,""),content=typeof files[path]==="string"?files[path]:typeof files[fallback]==="string"?files[fallback]:files[rootFallback];
           if(typeof content!=="string")return tag;
           linkedStyles.push(content);return "";
         });

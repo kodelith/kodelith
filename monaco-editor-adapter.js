@@ -304,7 +304,11 @@
                   const standalone = /^\s*$/.test(line.slice(0, abbreviationStart - 1)) && /^\s*$/.test(lineSuffix);
                   const indent = (line.match(/^\s*/) || [""])[0];
                   const opening = bracketAlreadyTyped ? label + ">" : "<" + label + ">";
-                  insertText = opening + "$0</" + label + ">"; // Keep ordinary tags inline; Emmet handles block expansion.
+                  // Optimized completion expands a standalone HTML element as a
+                  // a three-line block, keeping both tags aligned and the cursor inside.
+                  insertText = optimized && standalone
+                    ? opening + "\\n  $0\\n</" + label + ">"
+                    : opening + "$0</" + label + ">";
                 }
               }
               return {

@@ -428,7 +428,8 @@ button.addEventListener("click", () => {
                     if (!project.openFiles.includes(stylePath)) project.openFiles.push(stylePath);
                     scheduleSave();
                   }
-                  const snippet = '<link rel="stylesheet" href="' + stylePath + '">';
+                  // href is relative to this HTML file; stylePath is the workspace file key.
+                  const snippet = '<link rel="stylesheet" href="style.css">';
                   cm.replaceRange(snippet,{line:cursor.line,ch:startCh},cursor,"+input");
                   cm.setCursor({line:cursor.line,ch:startCh+snippet.length});
                   event.preventDefault();event.stopPropagation();
@@ -2608,7 +2609,7 @@ async function sendAiMessage(event) {
         { name:"Create file", group:"Files", shortcut:"⌘ N", run:() => document.getElementById("newFileButton").click() },
         { name:"Save current file", group:"Editor", shortcut:"⌘ S", run:() => { saveEditorValue(); saveState(); showToast("Saved."); } },
         { name:"Run preview", group:"Preview", shortcut:"⌘ Enter", run:() => { saveEditorValue(); buildPreview(); showToast("Preview refreshed."); } },
-        { name:"Format code", group:"Editor", shortcut:"⌥ ⇧ F", run:() => formatCurrentCode() },
+        { name:"Format code", group:"Editor", shortcut:"⌥ ⇧ F (Mac) / Alt ⇧ F (Windows)", run:() => formatCurrentCode() },
         { name:"Toggle preview", group:"Layout", shortcut:"⌘ ⇧ V", run:() => document.getElementById("previewToggle").click() },
         { name:"Undo", group:"Editor", shortcut:"⌘ Z", run:() => undoOrbit() },
         { name:"Redo", group:"Editor", shortcut:"⌘ ⇧ Z", run:() => redoOrbit() },

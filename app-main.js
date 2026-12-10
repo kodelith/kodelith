@@ -1312,7 +1312,14 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
           close.textContent = "×";
           close.addEventListener("click", event => {
             event.stopPropagation();
-            closeFile(file);
+            if (tab.classList.contains("tab-closing")) return;
+            tab.classList.add("tab-closing");
+            close.disabled = true;
+            tab.addEventListener("animationend", animationEvent => {
+              if (animationEvent.target === tab && animationEvent.animationName === "kodelith-tab-close") {
+                closeFile(file);
+              }
+            });
           });
           tab.draggable = true;
           tab.dataset.file = file;

@@ -414,7 +414,7 @@ button.addEventListener("click", () => {
                       let optimized = true;
                       try { optimized = localStorage.getItem("kodelith-optimized-autocomplete") !== "false"; } catch {}
                       if (optimized && standalone) {
-                        text = opening + "\\n" + indent + "  \\n" + indent + "</" + word + ">";
+                        text = opening + "\n" + indent + "  \n" + indent + "</" + word + ">";
                         cursorOffset = opening.length + 1 + indent.length + 2;
                       } else {
                         text = opening + "</" + word + ">";
@@ -481,7 +481,7 @@ button.addEventListener("click", () => {
           codeMirror.on("inputRead", (cm,change) => {
             if (!window.CodeMirror?.showHint || !change || change.origin !== "+input") return;
             const before = cm.getLine(cm.getCursor().line).slice(0,cm.getCursor().ch);
-            if (/[A-Za-z_$<>.:-]$/.test(before)) window.CodeMirror.showHint(cm,getKodelithHints,{completeSingle:false,closeOnUnfocus:true,alignWithWord:true,render:(item,data,selected)=>{const label=document.createElement("span");label.className="kodelith-hint-label";label.textContent=data.displayText||data.text||"";item.appendChild(label);const preview=document.createElement("span");preview.className="kodelith-hint-preview";preview.textContent=String(data.text||"").replace(/\\n/g," ↵ ");item.appendChild(preview);}});
+            if (/[A-Za-z_$<>.:-]$/.test(before)) window.CodeMirror.showHint(cm,getKodelithHints,{completeSingle:false,closeOnUnfocus:true,alignWithWord:true,render:(item,data,selected)=>{const label=document.createElement("span");label.className="kodelith-hint-label";label.textContent=data.displayText||data.text||"";item.appendChild(label);const preview=document.createElement("span");preview.className="kodelith-hint-preview";preview.textContent=String(data.text||"").replace(/\n/g," ↵ ");item.appendChild(preview);}});
           });
 
           // VS Code-style multi-cursor: Option/Alt-click adds a cursor.

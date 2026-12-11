@@ -325,11 +325,38 @@
 
       this.editor.onKeyDown(event => {
         const model = this.editor.getModel();
-        if (event.keyCode !== monaco.KeyCode.Tab || model.getLanguageId() !== "html") return;
+        if (event.keyCode !== monaco.KeyCode.Tab) return;
         const selection = this.editor.getSelection();
         const position = this.editor.getPosition();
+        if (!selection || !selection.isEmpty()) return;
         const line = model.getLineContent(position.lineNumber);
         const before = line.slice(0, position.column - 1);
+        const after = line.slice(position.column - 1);
+        const languageId = model.getLanguageId();
+
+        // CSS selector expansion: .card + Tab -> a properly indented rule block.
+        // Only expand a standalone selector outside an existing declaration block.
+        if (languageId === "css") {
+          const opens = (model.getValueInRange({startLineNumber:1,startColumn:1,endLineNumber:position.lineNumber,endColumn:position.column}).match(/\{/g)||[]).length;
+          const closes = (model.getValueInRange({startLineNumber:1,startColumn:1,endLineNumber:position.lineNumber,endColumn:position.column}).match(/\}/g)||[]).length;
+          const selector = before.trim();
+          const selectorStart = before.length - selector.length;
+          const validSelector = selector && !/[{};:]\s*$/.test(selector) &&
+            /^(?:[.#][\w-]+|[a-z][\w-]*|\*|:[\w-]+|\[[^\]]+\])(?:\s*(?:[>+~]|\s)\s*(?:[.#][\w-]+|[a-z][\w-]*|\*|:[\w-]+|\[[^\]]+\]))*(?:\s*,\s*(?:[.#][\w-]+|[a-z][\w-]*|\*|:[\w-]+|\[[^\]]+\](?:\s*(?:[>+~]|\s)\s*(?:[.#][\w-]+|[a-z][\w-]*|\*|:[\w-]+|\[[^\]]+\]))*)*$/i.test(selector);
+          if (opens === closes && validSelector && /^\s*$/.test(after) && /^\s*$/.test(before.slice(0,selectorStart))) {
+            const indent = (line.match(/^\s*/)||[""])[0];
+            const block = selector + " {\n" + indent + "  \n" + indent + "}";
+            const startColumn = selectorStart + 1;
+            this.editor.executeEdits("kodelith-css-selector-tab", [{
+              range: new monaco.Range(position.lineNumber,startColumn,position.lineNumber,position.column),
+              text: block,
+              forceMoveMarkers: true
+            }]);
+            this.editor.setPosition(new monaco.Position(position.lineNumber+1,indent.length+3));
+            event.preventDefault(); event.stopPropagation(); return;
+          }
+        }
+        if (languageId !== "html") return;
 
         if (selection && selection.isEmpty() && /!\s*$/.test(before)) {
           const bang = before.match(/!\s*$/)[0];

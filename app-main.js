@@ -4188,6 +4188,7 @@ async function sendAiMessage(event) {
         const p=state.projects[id];if(!p)return;
         const ok=await askForConfirmation({title:"Delete project?",description:`Delete "${p.name}" and all its files?`,note:"This moves the project to Settings → Bin. You can restore it later.",confirmText:"Delete project",destructive:true});
         if(!ok||state.projects[id]!==p)return;
+        if(state.activeProject===id)activeDeployment=null;
         if(state.activeProject===id&&p.activeFile&&elements.editor.dataset.file===p.activeFile) {
           saveEditorValue();
           window.clearTimeout(saveTimer);
@@ -4202,6 +4203,7 @@ async function sendAiMessage(event) {
         if (!Object.hasOwn(state.projects, projectId) || projectId === state.activeProject) return;
         saveEditorValue();
         window.clearTimeout(previewTimer);
+        activeDeployment=null;
         state.activeProject = projectId;
         currentPreviewFile = "";
         elements.editor.dataset.file = "";
@@ -4219,6 +4221,7 @@ async function sendAiMessage(event) {
         }
         saveEditorValue();
         window.clearTimeout(previewTimer);
+        activeDeployment=null;
         const currentIndex = projects.findIndex(([id]) => id === state.activeProject);
         state.activeProject = projects[(currentIndex + 1) % projects.length][0];
         currentPreviewFile = "";
@@ -4339,7 +4342,7 @@ async function sendAiMessage(event) {
           if(cloudUser?.id!==userId||state.activeProject!==projectId||state.projects[projectId]!==project)return;
           if(error)throw error;
           if(data?.error)throw new Error(data.error);
-          activeDeployment=data.deployment||{slug,public_url:"https://kodelith.github.io/kodelith/"+slug+"/",updated_at:new Date().toISOString()};
+          activeDeployment=data.deployment||{user_id:userId,project_id:projectId,slug,public_url:"https://kodelith.github.io/kodelith/"+slug+"/",updated_at:new Date().toISOString()};
           activeDeployment.public_url=activeDeployment.public_url||"https://kodelith.github.io/kodelith/"+slug+"/";
           setDeployUrl(activeDeployment.public_url);
           document.getElementById("deployUnpublish").hidden=false;

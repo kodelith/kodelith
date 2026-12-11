@@ -4867,6 +4867,55 @@ async function sendAiMessage(event) {
         }
         syncPreviewFullscreenButton();
       });
+      // Full-app fullscreen: expands the entire IDE, not just the live preview.
+      const appRoot = document.querySelector(".app");
+      const appFullscreenButton = document.getElementById("appFullscreenButton");
+      const brand = document.querySelector(".topbar .brand");
+      const isAppFullscreen = () =>
+        document.fullscreenElement === appRoot ||
+        document.webkitFullscreenElement === appRoot;
+      const syncAppFullscreenButton = () => {
+        const active = isAppFullscreen();
+        appFullscreenButton?.setAttribute("aria-pressed", String(active));
+        if (appFullscreenButton) {
+          appFullscreenButton.innerHTML = active
+            ? '⤢ <span class="top-action-label">Exit Fullscreen</span>'
+            : '⛶ <span class="top-action-label">App Fullscreen</span>';
+          appFullscreenButton.title = active ? "Exit Kodelith fullscreen (Esc)" : "Fullscreen Kodelith app";
+          appFullscreenButton.setAttribute("aria-label", appFullscreenButton.title);
+        }
+      };
+      const toggleAppFullscreen = async () => {
+        try {
+          if (isAppFullscreen()) {
+            if (document.exitFullscreen) await document.exitFullscreen();
+            else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+          } else if (appRoot.requestFullscreen) {
+            await appRoot.requestFullscreen({ navigationUI: "hide" });
+          } else if (appRoot.webkitRequestFullscreen) {
+            appRoot.webkitRequestFullscreen();
+          } else {
+            showToast("App fullscreen is not supported by this browser. Use the browser's fullscreen command instead.");
+          }
+        } catch (error) {
+          console.warn("Kodelith could not change app fullscreen:", error);
+          showToast("Could not enter app fullscreen. Try the browser's fullscreen command.");
+        }
+        syncAppFullscreenButton();
+        requestAnimationFrame(() => { codeMirror?.refresh(); splitCodeMirror?.refresh(); });
+      };
+      appFullscreenButton?.addEventListener("click", event => {
+        event.preventDefault();
+        event.stopPropagation();
+        void toggleAppFullscreen();
+      });
+      // Double-clicking the Kodelith logo/name toggles full-app fullscreen.
+      brand?.addEventListener("dblclick", event => {
+        event.preventDefault();
+        void toggleAppFullscreen();
+      });
+      document.addEventListener("fullscreenchange", syncAppFullscreenButton);
+      document.addEventListener("webkitfullscreenchange", syncAppFullscreenButton);
       document.addEventListener("fullscreenchange", syncPreviewFullscreenButton);
       document.addEventListener("webkitfullscreenchange", syncPreviewFullscreenButton);
       // Right-click is reserved for context menus; it must never toggle fullscreen.

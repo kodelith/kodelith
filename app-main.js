@@ -2978,7 +2978,12 @@ async function sendAiMessage(event) {
         } catch(error) { console.error("Could not load Kodelith Bin:",error);list.replaceChildren();const empty=document.createElement("div");empty.className="settings-empty";empty.textContent="Couldn't load the Bin. Check your connection and try again.";list.append(empty); }
       }
       async function removeTrashRecord(item) {
-        if(item._local){writeLocalTrash(readLocalTrash().filter(entry=>entry.local_id!==item.local_id));return;}
+        if(item._local){
+          if(!writeLocalTrash(readLocalTrash().filter(entry=>entry.local_id!==item.local_id))) {
+            throw new Error("The local Bin could not be updated. Free some browser storage and try again.");
+          }
+          return;
+        }
         const {error}=await supabaseClient.from("trash_items").delete().eq("id",item.id).eq("user_id",cloudUser.id);
         if(error) throw error;
       }
@@ -2986,6 +2991,9 @@ async function sendAiMessage(event) {
         try {
           saveEditorValue();
           if(item.kind==="project"){
+            if(Object.keys(state.projects||{}).length>=3) {
+              throw new Error("You have used all 3 project slots. Delete a project before restoring this one.");
+            }
             const data=item.project_data||{};let id=String(item.project_id);
             if(Object.hasOwn(state.projects,id)) id=crypto.randomUUID();
             const files=data.files&&typeof data.files==="object"?data.files:{};
@@ -4176,6 +4184,7 @@ function createFile(name) {
       function createProject(name) {
         const projectName = name.trim();
         if (!projectName) return false;
+        if (projectName.length > 60) { showToast("Project names must be 1–60 characters."); return false; }
         const projectLimit=3;
         if(Object.keys(state.projects||{}).length>=projectLimit){showToast("You can create up to 3 projects on this account.");return false;}
         const id = makeProjectId(projectName);
@@ -4516,7 +4525,7 @@ function createFile(name) {
           if(typeof value!=="string"||!value.trim()||value.length>MAX_IMPORT_PATH||value.includes("\0"))return false;
           const normalized=value.replace(/\\/g,"/");
           if(normalized.startsWith("/")||normalized.endsWith("/"))return false;
-          return normalized.split("/").every(part=>part&&part!=="."&&part!==".."&&!/[<>:"|?*]/.test(part));
+          return normalized.split("/").every(part=>part&&part!=="."&&part!==".."&&!["__proto__","prototype","constructor"].includes(part.toLowerCase())&&!/[<>:"|?*]/.test(part));
         };
         try {
           if(!file||typeof file.size!=="number")throw new Error("Choose a ZIP or Kodelith project JSON file.");
@@ -4525,8 +4534,11 @@ function createFile(name) {
             showToast("You have used all 3 project slots. Delete a project before importing another.");
             return;
           }
+          const isZip=/\.zip$/i.test(file.name||"");
+          const isJson=/\.json$/i.test(file.name||"");
+          if(!isZip&&!isJson)throw new Error("Choose a ZIP or Kodelith project JSON backup.");
           let projectName=String(file.name||"Imported project").replace(/\.(?:zip|json)$/i,"").replace(/[-_]+/g," ").trim()||"Imported project";
-          let files={};
+          let files=Object.create(null);
           let totalContentBytes=0;
           const acceptFile=(name,content)=>{
             if(!isSafeImportedPath(name))throw new Error("The import contains an unsafe or invalid file path: "+String(name).slice(0,80));
@@ -4536,7 +4548,7 @@ function createFile(name) {
             if(totalContentBytes>MAX_IMPORT_BYTES)throw new Error("The extracted project contents exceed 12 MB.");
             files[name]=content;
           };
-          if(/\.zip$/i.test(file.name||"")) {
+          if(isZip) {
             const bytes=new Uint8Array(await file.arrayBuffer());
             const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
             const decoder=new TextDecoder("utf-8",{fatal:true});

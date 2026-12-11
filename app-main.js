@@ -4835,6 +4835,45 @@ async function sendAiMessage(event) {
         if(!target){showToast("Page not found in this project: "+data.file);return;}
         buildPreview(target, typeof data.hash === "string" ? data.hash : "");
       });
+      const previewArea = document.getElementById("previewArea");
+      const previewFullscreenButton = document.getElementById("previewFullscreenButton");
+      const isPreviewFullscreen = () => document.fullscreenElement === previewArea || document.webkitFullscreenElement === previewArea;
+      const syncPreviewFullscreenButton = () => {
+        const active = isPreviewFullscreen();
+        previewFullscreenButton?.setAttribute("aria-pressed", String(active));
+        if (previewFullscreenButton) {
+          previewFullscreenButton.textContent = active ? "⤢" : "⛶";
+          previewFullscreenButton.title = active ? "Exit fullscreen preview (Esc)" : "Fullscreen preview";
+          previewFullscreenButton.setAttribute("aria-label", previewFullscreenButton.title);
+        }
+      };
+      previewFullscreenButton?.addEventListener("click", async event => {
+        event.preventDefault();
+        event.stopPropagation();
+        try {
+          if (isPreviewFullscreen()) {
+            if (document.exitFullscreen) await document.exitFullscreen();
+            else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+          } else if (previewArea.requestFullscreen) {
+            await previewArea.requestFullscreen();
+          } else if (previewArea.webkitRequestFullscreen) {
+            previewArea.webkitRequestFullscreen();
+          } else {
+            showToast("Fullscreen preview is not supported by this browser.");
+          }
+        } catch (error) {
+          console.warn("Kodelith could not change preview fullscreen:", error);
+          showToast("Could not enter fullscreen. Check your browser permissions.");
+        }
+        syncPreviewFullscreenButton();
+      });
+      document.addEventListener("fullscreenchange", syncPreviewFullscreenButton);
+      document.addEventListener("webkitfullscreenchange", syncPreviewFullscreenButton);
+      // Right-click is reserved for context menus; it must never toggle fullscreen.
+      document.addEventListener("contextmenu", event => {
+        if (event.target === previewFullscreenButton) event.preventDefault();
+      }, true);
+
       const previewSplitter = document.getElementById("previewSplitter");
       const mainArea = previewSplitter.closest(".main-area");
       const explorerWorkspace = document.querySelector(".workspace");

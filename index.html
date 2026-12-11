@@ -66,12 +66,18 @@
       background: var(--bg);
     }
     .app:fullscreen .workspace { min-height: 0; flex: 1 1 auto; }
-    .app:fullscreen .topbar { flex: 0 0 58px; }
+    .app:fullscreen .topbar { height:42px; flex:0 0 42px; min-height:42px; gap:10px; padding:0 12px; }
     .app:fullscreen .main-area,
     .app:fullscreen .editor-surface,
     .app:fullscreen .preview-area { min-height: 0; }
     body:has(.app:fullscreen) { overflow: hidden; }
     #appFullscreenButton[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+    .app:fullscreen .topbar .top-action { height:28px; padding:0 9px; }
+    .app:fullscreen .topbar .editor-theme-control { height:28px; }
+    .app:fullscreen .topbar .brand-mark { width:25px; height:25px; border-radius:7px; }
+    .app:fullscreen .topbar .brand { min-width:0; gap:8px; }
+    .app:fullscreen .topbar .brand-name { font-size:14px; }
+    .app:fullscreen .topbar .save-state { font-size:10px; }
     .brand { cursor: default; }
     .brand[title] { user-select: none; }
 
@@ -1618,7 +1624,6 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
     @media(max-width:860px){
       .topbar{gap:6px;padding:0 10px}
       .topbar .brand-caption{display:none!important}
-      .topbar #exportButton .top-action-label,.topbar #deployButton .top-action-label,.topbar #updateAppButton .top-action-label{display:none}
       .topbar .editor-theme-label{display:none}
       .topbar .editor-theme-control{max-width:136px}
       .topbar .editor-theme-control select{max-width:120px}
@@ -1834,8 +1839,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
           <option value="kodelith-high-contrast">High Contrast</option>
         </select>
       </label>
-      
-      <button class="top-action" id="updateAppButton" type="button" title="Update Kodelith">↻ <span class="top-action-label">Update</span></button>
+
       <div class="save-state" title="Saved in this browser">
         <span class="save-dot" id="saveDot"></span><span id="saveLabel">Saved locally</span>
       </div>
@@ -2380,52 +2384,11 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
   <script src="./app-main.js"></script>
   <script>
     (() => {
-      const updateButton = document.getElementById("updateAppButton");
-      const updateLabel = updateButton.querySelector(".top-action-label");
-      let serviceWorkerRegistration = null;
-      let desktopUpdateReady = false;
-
-      const showUpdateStatus = message => {
-        updateLabel.textContent = message;
-        updateButton.title = message;
-      };
-
-      if (window.kodelithDesktop) {
-        window.kodelithDesktop.onUpdateStatus(status => {
-          if (status.startsWith("Update ready")) desktopUpdateReady = true;
-          showUpdateStatus(status);
-        });
-        updateButton.addEventListener("click", async () => {
-          if (desktopUpdateReady) {
-            await window.kodelithDesktop.installUpdate();
-            return;
-          }
-          updateButton.disabled = true;
-          showUpdateStatus(await window.kodelithDesktop.checkForUpdates());
-          window.setTimeout(() => { updateButton.disabled = false; }, 1200);
-        });
-      } else {
-        updateButton.addEventListener("click", async () => {
-          updateButton.disabled = true;
-          try {
-            if ("serviceWorker" in navigator && serviceWorkerRegistration) {
-              await serviceWorkerRegistration.update();
-            }
-            showUpdateStatus("Reloading…");
-            window.location.reload();
-          } catch (error) {
-            console.warn("Kodelith update check failed:", error);
-            showUpdateStatus("Try again");
-            updateButton.disabled = false;
-          }
-        });
-      }
-
       if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
         window.addEventListener("load", async () => {
           try {
-            serviceWorkerRegistration = await navigator.serviceWorker.register("./service-worker.js");
-            await serviceWorkerRegistration.update();
+            const registration = await navigator.serviceWorker.register("./service-worker.js");
+            await registration.update();
           } catch (error) {
             console.warn("Kodelith offline support could not start:", error);
           }

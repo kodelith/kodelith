@@ -53,6 +53,28 @@
     }
     .app { display: flex; flex-direction: column; min-height: 100vh; }
 
+    /* App fullscreen is separate from the live-preview fullscreen mode. */
+    .app:fullscreen {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      min-height: 0;
+      overflow: hidden;
+      background: var(--bg);
+    }
+    .app:fullscreen .workspace { min-height: 0; flex: 1 1 auto; }
+    .app:fullscreen .topbar { flex: 0 0 58px; }
+    .app:fullscreen .main-area,
+    .app:fullscreen .editor-surface,
+    .app:fullscreen .preview-area { min-height: 0; }
+    body:has(.app:fullscreen) { overflow: hidden; }
+    #appFullscreenButton[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+    .brand { cursor: default; }
+    .brand[title] { user-select: none; }
+
     .topbar {
       height: 58px; flex: 0 0 58px; display: flex; align-items: center; gap: 18px;
       padding: 0 20px; border-bottom: 1px solid var(--line); background: var(--panel);
@@ -1811,6 +1833,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
           <option value="kodelith-high-contrast">High Contrast</option>
         </select>
       </label>
+      <button class="top-action" id="appFullscreenButton" type="button" title="Fullscreen Kodelith app" aria-label="Fullscreen Kodelith app" aria-pressed="false">⛶ <span class="top-action-label">App Fullscreen</span></button>
       <button class="top-action" id="updateAppButton" type="button" title="Update Kodelith">↻ <span class="top-action-label">Update</span></button>
       <div class="save-state" title="Saved in this browser">
         <span class="save-dot" id="saveDot"></span><span id="saveLabel">Saved locally</span>

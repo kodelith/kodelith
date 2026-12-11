@@ -860,6 +860,8 @@ button.addEventListener("click", () => {
           friendsHubRequestSequence++;
           friendRequestRows=[];friendProfilesById.clear();friendLatestMessagesById.clear();
           profileRecord=null;profileViewOwnerId=null;profilePreviewRows=[];
+          activeDeployment=null;
+          document.getElementById("deployBackdrop").hidden=true;
           acceptedFriendProfilesById=new Map();onlinePresenceById=new Map();onlineFriendProfile=null;
           adminAccess=false;adminUsersCache=[];
           document.getElementById("adminActivity").hidden=true;
@@ -3288,7 +3290,7 @@ async function sendAiMessage(event) {
           if(cloudUser?.id!==viewerId||profileViewOwnerId!==userId)return;
           if(error)throw error;if(!data)throw new Error("This Kodelith profile could not be found.");profileRecord=data;
           if(userId===viewerId) {
-            await syncProfileWebsitePreviews(Array.isArray(data.featured_project_ids)?data.featured_project_ids:[]);
+            await syncProfileWebsitePreviews(Array.isArray(data.featured_project_ids)?data.featured_project_ids:[],viewerId);
             if(cloudUser?.id!==viewerId||profileViewOwnerId!==userId)return;
           }
           const previews=await supabaseClient.from("profile_project_previews").select("id,project_id,project_name,preview_html,updated_at").eq("user_id",userId).order("updated_at",{ascending:false});
@@ -3342,16 +3344,17 @@ async function sendAiMessage(event) {
         const previewSize=elements.previewDevice?.value;if(previewSize&&/^\d{2,4}x\d{2,4}$/.test(previewSize)){const previewMeta='<meta name="orbit-preview-size" content="'+previewSize+'">';html=html.replace("</head>",previewMeta+"</head>");}
         return html.slice(0,180000);
       }
-      async function syncProfileWebsitePreviews(projectIds) {
-        if(!cloudUser||!supabaseClient)return;
+      async function syncProfileWebsitePreviews(projectIds, expectedUserId=cloudUser?.id) {
+        if(!expectedUserId||!supabaseClient||cloudUser?.id!==expectedUserId)return;
         const rows=projectIds.map(id=>{
           const project=state.projects[id];if(!project)return null;
           const preview=buildShareablePreview(project);if(!preview)return null;
-          return {user_id:cloudUser.id,project_id:String(id),project_name:String(project.name||"Website").slice(0,60),preview_html:preview,updated_at:new Date().toISOString()};
+          return {user_id:expectedUserId,project_id:String(id),project_name:String(project.name||"Website").slice(0,60),preview_html:preview,updated_at:new Date().toISOString()};
         }).filter(Boolean);
         if(rows.length){const {error}=await supabaseClient.from("profile_project_previews").upsert(rows,{onConflict:"user_id,project_id"});if(error)throw error;}
+        if(cloudUser?.id!==expectedUserId)return;
         const keep=rows.map(row=>row.project_id);
-        let del=supabaseClient.from("profile_project_previews").delete().eq("user_id",cloudUser.id);
+        let del=supabaseClient.from("profile_project_previews").delete().eq("user_id",expectedUserId);
         if(keep.length)del=del.not("project_id","in","("+keep.map(id=>'"'+id.replace(/"/g,"")+'"').join(",")+")");
         const {error:deleteError}=await del;if(deleteError)throw deleteError;
       }
@@ -3726,6 +3729,7 @@ async function sendAiMessage(event) {
       async function saveProfile(event) {
         event.preventDefault();
         if (!cloudUser || !supabaseClient) return;
+        const userId=cloudUser.id;
         const username = elements.profileUsername.value.trim();
         const displayName = elements.profileDisplayName.value.trim();
         const bio = elements.profileBio.value.trim();
@@ -3739,19 +3743,23 @@ async function sendAiMessage(event) {
         elements.profileStatus.textContent = "Saving profile…";
         try {
           const payload = {display_name:displayName || null,bio:bio || null,avatar_url:avatar || null,featured_project_ids:featuredProjectIds,updated_at:new Date().toISOString()};
-          const result = await supabaseClient.from("profiles").update(payload).eq("id",cloudUser.id).select("username,display_name,bio,avatar_url,featured_project_ids").single();
+          const result = await supabaseClient.from("profiles").update(payload).eq("id",userId).select("username,display_name,bio,avatar_url,featured_project_ids").single();
+          if (cloudUser?.id!==userId)return;
           if (result.error) throw result.error;
           profileRecord = result.data || payload;
-          await syncProfileWebsitePreviews(featuredProjectIds);
+          await syncProfileWebsitePreviews(featuredProjectIds,userId);
+          if (cloudUser?.id!==userId)return;
           renderProfileAvatar(profileRecord.avatar_url, profileRecord.display_name || profileRecord.username);
           elements.profileStatus.textContent = "Profile saved.";
           renderProfileView();
           showToast("Your Kodelith profile was saved.");
           window.setTimeout(() => {elements.profileEditBackdrop.hidden = true;},450);
         } catch (error) {
-          console.error("Could not save Kodelith profile:",error);
-          elements.profileStatus.textContent = error.message || "Could not save your profile. Please try again."; 
-        } finally { elements.profileSave.disabled = false; }
+          if(cloudUser?.id===userId) {
+            console.error("Could not save Kodelith profile:",error);
+            elements.profileStatus.textContent = error.message || "Could not save your profile. Please try again.";
+          }
+        } finally { if(cloudUser?.id===userId)elements.profileSave.disabled = false; }
       }
 
       function setAuthMode(mode) {
@@ -4279,7 +4287,9 @@ async function sendAiMessage(event) {
       async function openDeployModal(){
         if(!cloudUser||!cloudReady||!supabaseClient){showToast("Sign in and wait for your projects to finish syncing before deploying.");return;}
         saveEditorValue();
+        const userId=cloudUser.id,projectId=state.activeProject;
         const project=currentProject();if(!project){showToast("Open a project before deploying.");return;}
+        activeDeployment=null;
         const backdrop=document.getElementById("deployBackdrop");
         document.getElementById("deployProjectName").textContent=project.name;
         const sourceMode=document.getElementById("deploySourceMode");
@@ -4300,19 +4310,22 @@ async function sendAiMessage(event) {
         setDeployStatus("Checking this project's deployment…");setDeployUrl("");
         backdrop.hidden=false;
         try{
-          const {data,error}=await supabaseClient.from("orbit_deployments").select("*").eq("user_id",cloudUser.id).eq("project_id",String(state.activeProject)).maybeSingle();
+          const {data,error}=await supabaseClient.from("orbit_deployments").select("*").eq("user_id",userId).eq("project_id",String(projectId)).maybeSingle();
+          if(cloudUser?.id!==userId||state.activeProject!==projectId||state.projects[projectId]!==project)return;
           if(error)throw error;activeDeployment=data;
           if(data){activeDeployment=data;slugInput.value=data.slug;setDeployUrl(data.public_url);updatePreviewAddress();document.getElementById("deployUnpublish").hidden=false;document.getElementById("deploySubmit").textContent="Update website";setDeployStatus("Last published "+new Date(data.updated_at).toLocaleString()+".");}
           else {activeDeployment=null;updatePreviewAddress();setDeployStatus("Ready to publish. Your current editor files will be uploaded.");}
-        }catch(error){activeDeployment=null;updatePreviewAddress();setDeployStatus(error.message||"Could not load deployment details.",true);}
-        finally{document.getElementById("deploySubmit").disabled=false;}
+        }catch(error){if(cloudUser?.id===userId&&state.activeProject===projectId){activeDeployment=null;updatePreviewAddress();setDeployStatus(error.message||"Could not load deployment details.",true);}}
+        finally{if(cloudUser?.id===userId&&state.activeProject===projectId)document.getElementById("deploySubmit").disabled=false;}
       }
       async function deployCurrentProject(event){
         if(event)event.preventDefault();
         if(!cloudUser||!cloudReady||!supabaseClient){setDeployStatus("Sign in before deploying.",true);return;}
         const button=document.getElementById("deploySubmit");if(button.disabled)return;
         saveEditorValue();
+        const userId=cloudUser.id,projectId=state.activeProject;
         const project=currentProject();
+        if(!project){setDeployStatus("Open a project before deploying.",true);return;}
         button.disabled=true;document.getElementById("deployUnpublish").disabled=true;
         try{
           const slug=document.getElementById("deploySlug").value.trim().toLowerCase();
@@ -4322,7 +4335,8 @@ async function sendAiMessage(event) {
           if(sourceMode==="folder"&&!selectedFolder)throw new Error("Choose a folder to deploy.");
           const files=validateDeployFiles(project,selectedFolder);
           setDeployStatus("Publishing "+files.length+" files to GitHub Pages…");
-          const {data,error}=await supabaseClient.functions.invoke("orbit-publish",{body:{action:"deploy",projectId:String(state.activeProject),projectName:project.name,slug,files}});
+          const {data,error}=await supabaseClient.functions.invoke("orbit-publish",{body:{action:"deploy",projectId:String(projectId),projectName:project.name,slug,files}});
+          if(cloudUser?.id!==userId||state.activeProject!==projectId||state.projects[projectId]!==project)return;
           if(error)throw error;
           if(data?.error)throw new Error(data.error);
           activeDeployment=data.deployment||{slug,public_url:"https://kodelith.github.io/kodelith/"+slug+"/",updated_at:new Date().toISOString()};
@@ -4334,23 +4348,27 @@ async function sendAiMessage(event) {
           updatePreviewAddress();
           showToast("Website published. Your unique link is ready.");
         }catch(error){
-          console.error("Kodelith GitHub Pages deploy failed:",error);
-          const message=await getDeployErrorMessage(error);
-          setDeployStatus(message,true);
+          if(cloudUser?.id===userId&&state.activeProject===projectId){
+            console.error("Kodelith GitHub Pages deploy failed:",error);
+            const message=await getDeployErrorMessage(error);
+            if(cloudUser?.id===userId&&state.activeProject===projectId)setDeployStatus(message,true);
+          }
         }finally{button.disabled=false;document.getElementById("deployUnpublish").disabled=false;}
       }
       async function unpublishCurrentProject(){
         if(!cloudUser||!supabaseClient||!activeDeployment)return;
+        const userId=cloudUser.id,projectId=state.activeProject,deployment=activeDeployment;
         const deployBackdrop=document.getElementById("deployBackdrop");deployBackdrop.hidden=true;
         const ok=await askForConfirmation({title:"Unpublish website?",description:"Visitors will no longer be able to open this deployed website.",note:"Your Kodelith project and editor files will stay untouched.",confirmText:"Unpublish"});
-        deployBackdrop.hidden=false;if(!ok)return;
+        deployBackdrop.hidden=false;if(!ok||cloudUser?.id!==userId||state.activeProject!==projectId||activeDeployment!==deployment)return;
         const button=document.getElementById("deployUnpublish");button.disabled=true;
         try{
-          const {data,error}=await supabaseClient.functions.invoke("orbit-publish",{body:{action:"unpublish",projectId:String(state.activeProject)}});
+          const {data,error}=await supabaseClient.functions.invoke("orbit-publish",{body:{action:"unpublish",projectId:String(projectId)}});
+          if(cloudUser?.id!==userId||state.activeProject!==projectId||activeDeployment!==deployment)return;
           if(error)throw error;if(data?.error)throw new Error(data.error);
           activeDeployment=null;setDeployUrl("");button.hidden=true;document.getElementById("deploySubmit").textContent="Deploy website";
           setDeployStatus("Website unpublished. Your Kodelith project is safe.");updatePreviewAddress();showToast("Website unpublished.");
-        }catch(error){setDeployStatus(await getDeployErrorMessage(error),true);}
+        }catch(error){if(cloudUser?.id===userId&&state.activeProject===projectId)setDeployStatus(await getDeployErrorMessage(error),true);}
         finally{button.disabled=false;}
       }
 

@@ -1,0 +1,79 @@
+name: Kodelith source validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app-main.js"
+      - "index.html"
+      - "monaco-editor-adapter.js"
+      - "desktop/**"
+      - ".github/workflows/quality-checks.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "app-main.js"
+      - "index.html"
+      - "monaco-editor-adapter.js"
+      - "desktop/**"
+      - ".github/workflows/quality-checks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check application and desktop JavaScript
+        run: |
+          node --check app-main.js
+          node --check monaco-editor-adapter.js
+          node --check desktop/main.cjs
+          node --check desktop/preload.cjs
+      - name: Extract and check inline JavaScript
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          class ScriptExtractor(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.current = None
+                  self.scripts = []
+
+              def handle_starttag(self, tag, attrs):
+                  if tag != "script":
+                      return
+                  attrs = dict(attrs)
+                  script_type = attrs.get("type", "text/javascript").lower()
+                  is_javascript = script_type in ("text/javascript", "application/javascript", "module", "")
+                  self.current = [] if not attrs.get("src") and is_javascript else None
+
+              def handle_data(self, data):
+                  if self.current is not None:
+                      self.current.append(data)
+
+              def handle_endtag(self, tag):
+                  if tag == "script":
+                      if self.current is not None:
+                          self.scripts.append("".join(self.current))
+                      self.current = None
+
+          parser = ScriptExtractor()
+          parser.feed(Path("index.html").read_text(encoding="utf-8"))
+          output = Path("/tmp/kodelith-inline")
+          output.mkdir(exist_ok=True)
+          for index, script in enumerate(parser.scripts):
+              (output / f"script-{index}.js").write_text(script, encoding="utf-8")
+          print(f"Extracted {len(parser.scripts)} inline JavaScript blocks")
+          PY
+          for file in /tmp/kodelith-inline/*.js; do
+            node --check "$file"
+          done

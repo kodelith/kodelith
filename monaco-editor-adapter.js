@@ -341,7 +341,7 @@
           const closes = (model.getValueInRange({startLineNumber:1,startColumn:1,endLineNumber:position.lineNumber,endColumn:position.column}).match(/\}/g)||[]).length;
           const selector = before.trim();
           const selectorStart = before.length - selector.length;
-          const selectorPart = "(?:[.#]?[A-Za-z_*][\\w-]*|[.#][\\w-]+|\\*|:[\\w-]+|\\[[^\\]]+\\])";
+          const selectorPart = "(?:[A-Za-z_*][\\w-]*|[.#][\\w-]+|\\*|:[\\w-]+|\\[[^\\]]+\\])(?:[.#][\\w-]+|:[\\w-]+|\\[[^\\]]+\\])*";
           const validSelector = Boolean(selector) && selector.length <= 240 && !/[{};]/.test(selector) &&
             new RegExp("^" + selectorPart + "(?:\\s*(?:[>+~]\\s*|,\\s*|\\s+)" + selectorPart + ")*$", "i").test(selector);
           if (opens === closes && validSelector && /^\s*$/.test(after) && /^\s*$/.test(before.slice(0,selectorStart))) {

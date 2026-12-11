@@ -858,6 +858,10 @@ button.addEventListener("click", () => {
         if (loadedCloudUserId === userId && cloudReady) return;
         if (cloudLoadingUserId === userId) return;
         const previousUserId = cloudUser?.id || "";
+        if(previousUserId && previousUserId !== userId) {
+          fileDeletionUndo.length=0;fileDeletionRedo.length=0;
+          aiChangeUndo.length=0;aiChangeRedo.length=0;
+        }
         const mayReuseLocalWorkspace = !previousUserId || previousUserId === userId;
         const localWorkspace = mayReuseLocalWorkspace ? state : { activeProject: "", projects: {} };
         const cachedWorkspace = readCloudCache(userId);
@@ -960,6 +964,8 @@ button.addEventListener("click", () => {
       function handleSignedOut() {
         cloudLoadGeneration += 1;
         cloudLoadingUserId = "";
+        fileDeletionUndo.length=0;fileDeletionRedo.length=0;
+        aiChangeUndo.length=0;aiChangeRedo.length=0;
         // Preserve this account's recovery copy, but never leave its workspace visible to the next user.
         const previousUserId = cloudUser?.id || "";
         if (previousUserId) {
@@ -1514,10 +1520,20 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
         }
       }
       function restoreDeletedFile(entry) {
+        const p=state.projects[entry.projectId];
+        if(!p||Object.hasOwn(p.files,entry.file))return false;
+        if(state.activeProject===entry.projectId&&p.activeFile&&elements.editor.dataset.file===p.activeFile) {
+          saveEditorValue();
+          window.clearTimeout(saveTimer);
+          saveTimer=0;
+        }
+        p.files[entry.file]=String(entry.content??"");
+        p.openFiles=[...(entry.openFiles||[])].filter(f=>Object.hasOwn(p.files,f));
+        if(!p.openFiles.includes(entry.file))p.openFiles.push(entry.file);
+        p.activeFile=entry.file;
+        if(state.activeProject===entry.projectId)elements.editor.dataset.file="";
         void removeFileTrashAfterUndo(entry);
-        const p=state.projects[entry.projectId];if(!p||Object.hasOwn(p.files,entry.file))return false;
-        p.files[entry.file]=entry.content;p.openFiles=[...entry.openFiles].filter(f=>Object.hasOwn(p.files,f));if(!p.openFiles.includes(entry.file))p.openFiles.push(entry.file);
-        p.activeFile=entry.file;if(state.activeProject===entry.projectId)elements.editor.dataset.file="";render();scheduleSave();return true;
+        render();scheduleSave();return true;
       }
       function undoOrbit() {
         const entry=fileDeletionUndo.pop();if(entry){if(restoreDeletedFile(entry)){fileDeletionRedo.push(entry);showToast("File restored.");}return;}
@@ -1535,8 +1551,38 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
         }
         if(codeMirror)codeMirror.undo();else document.execCommand("undo");
       }
-      function redoOrbit() {
-        const entry=fileDeletionRedo.pop();if(entry){const p=state.projects[entry.projectId];if(p&&!Object.hasOwn(p.files,entry.file)){delete p.files[entry.file];p.openFiles=p.openFiles.filter(f=>f!==entry.file);if(p.activeFile===entry.file)p.activeFile=Object.keys(p.files)[0];if(state.activeProject===entry.projectId)elements.editor.dataset.file="";fileDeletionUndo.push(entry);render();scheduleSave();showToast("File deletion redone.");}return;}
+      async function redoOrbit() {
+        const entry=fileDeletionRedo.pop();
+        if(entry) {
+          const project=state.projects[entry.projectId];
+          if(!project||!Object.hasOwn(project.files,entry.file)) {
+            fileDeletionRedo.push(entry);
+            showToast("Redo paused: the file is no longer available in this project.");
+            return;
+          }
+          if(state.activeProject===entry.projectId&&project.activeFile===entry.file&&elements.editor.dataset.file===entry.file) {
+            saveEditorValue();
+            window.clearTimeout(saveTimer);
+            saveTimer=0;
+          }
+          const currentContent=String(project.files[entry.file]??"");
+          const redoEntry={...entry,content:currentContent,openFiles:[...(project.openFiles||[])],activeFile:project.activeFile};
+          try {
+            await addTrashItem({kind:"file",project_id:entry.projectId,project_name:project.name,file_name:entry.file,content:currentContent});
+          } catch(error) {
+            fileDeletionRedo.push(entry);
+            showToast("Redo could not continue because the Bin backup failed.");
+            return;
+          }
+          delete project.files[entry.file];
+          project.openFiles=(project.openFiles||[]).filter(file=>file!==entry.file);
+          if(project.activeFile===entry.file)project.activeFile=project.openFiles.at(-1)||Object.keys(project.files)[0]||"";
+          fileDeletionUndo.push(redoEntry);
+          if(state.activeProject===entry.projectId)elements.editor.dataset.file="";
+          render();scheduleSave();
+          showToast("File deletion redone.");
+          return;
+        }
         const change=aiChangeRedo.pop();
         if(change){
           const project=state.projects[change.projectId];
@@ -1546,7 +1592,7 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
           for(const [file,value] of Object.entries(change.after)){project.files[file]=value;if(!project.openFiles.includes(file))project.openFiles.push(file);}
           project.activeFile=Object.hasOwn(project.files,change.nextActiveFile)?change.nextActiveFile:Object.keys(project.files)[0];
           aiChangeUndo.push(change);
-          if(state.activeProject===change.projectId){render();buildPreview();}
+          if(state.activeProject===change.projectId){saveEditorValue();render();buildPreview();}
           scheduleSave();showToast("Redid the AI change.");return;
         }
         if(codeMirror)codeMirror.redo();else document.execCommand("redo");
@@ -2917,6 +2963,7 @@ async function sendAiMessage(event) {
       }
       async function restoreTrashItem(item) {
         try {
+          saveEditorValue();
           if(item.kind==="project"){
             const data=item.project_data||{};let id=String(item.project_id);
             if(Object.hasOwn(state.projects,id)) id=crypto.randomUUID();

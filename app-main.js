@@ -2977,7 +2977,12 @@ async function sendAiMessage(event) {
         saveEditorValue();
         window.clearTimeout(saveTimer);
         saveTimer = 0;
+        window.clearTimeout(deviceBackupTimer);
+        deviceBackupTimer = 0;
         const userId = cloudUser?.id || "";
+        const snapshot = JSON.parse(JSON.stringify(state));
+        await writeDeviceBackup("workspace", snapshot);
+        if (userId) await writeDeviceBackup("cloud:" + userId, snapshot);
         saveState();
         if (userId && cloudReady) {
           await (cloudSaveStatesByUser.get(userId)?.queue || Promise.resolve()).catch(() => {});

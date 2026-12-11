@@ -602,12 +602,6 @@ button.addEventListener("click", () => {
       }
       let aiBusy = false;
 
-      function isLegacyStarterFiles(files) {
-        const names = Object.keys(starterFiles);
-        const keys = Object.keys(files || {});
-        return keys.length === names.length && names.every(name => files[name] === starterFiles[name]);
-      }
-
       function makeStarterProject(name) {
         return { name, files: {}, folders: [], activeFile: "", openFiles: [] };
       }
@@ -631,7 +625,6 @@ button.addEventListener("click", () => {
           for (const [id, project] of Object.entries(parsed.projects)) {
             if (!project || typeof project.name !== "string" || !project.files || typeof project.files !== "object") continue;
             let files = Object.fromEntries(Object.entries(project.files).filter(([file, content]) => typeof file === "string" && typeof content === "string"));
-            if (isLegacyStarterFiles(files)) files = {};
             const openFiles = Array.isArray(project.openFiles) ? project.openFiles.filter(file => Object.hasOwn(files,file)) : Object.keys(files);
             const activeFile = Object.hasOwn(files,project.activeFile) ? project.activeFile : Object.keys(files)[0] || "";
             if (activeFile && !openFiles.includes(activeFile)) openFiles.push(activeFile);
@@ -669,7 +662,6 @@ button.addEventListener("click", () => {
             const files = Object.fromEntries(Object.entries(project.files).filter(([file, text]) =>
               typeof file === "string" && typeof text === "string"
             ));
-            if (isLegacyStarterFiles(files)) Object.keys(files).forEach(file => delete files[file]);
             if (project.files && typeof project.files === "object") {
               const openFiles = Array.isArray(project.openFiles)
                 ? project.openFiles.filter(file => typeof file === "string" && Object.hasOwn(files, file))
@@ -903,7 +895,6 @@ button.addEventListener("click", () => {
           for (const row of rows) {
             if (!row || typeof row.id !== "string" || typeof row.name !== "string" || !row.data || typeof row.data !== "object") continue;
             let files = Object.fromEntries(Object.entries(row.data.files || {}).filter(([file, content]) => typeof file === "string" && typeof content === "string"));
-            if (isLegacyStarterFiles(files)) files = {};
             const openFiles = Array.isArray(row.data.openFiles) ? row.data.openFiles.filter(file => typeof file === "string" && Object.hasOwn(files, file)) : Object.keys(files);
             projects[row.id] = {name:row.name,files,folders:Array.isArray(row.data.folders)?row.data.folders:[],activeFile:Object.hasOwn(files,row.data.activeFile)?row.data.activeFile:Object.keys(files)[0]||"",openFiles};
           }
@@ -916,7 +907,7 @@ button.addEventListener("click", () => {
             } else if (mayReuseLocalWorkspace && hasLocalProjects) {
               const idMap = Object.fromEntries(Object.keys(localWorkspace.projects).map(id => [id,crypto.randomUUID()]));
               const importedProjects = Object.fromEntries(Object.entries(localWorkspace.projects).map(([id,project]) => {
-                const files = isLegacyStarterFiles(project.files) ? {} : project.files;
+                const files = project.files;
                 return [idMap[id],{...project,files,activeFile:Object.hasOwn(files,project.activeFile)?project.activeFile:Object.keys(files)[0]||"",openFiles:(project.openFiles||[]).filter(file=>Object.hasOwn(files,file))}];
               }));
               remoteWorkspace = {activeProject:idMap[localWorkspace.activeProject]||Object.keys(importedProjects)[0]||"",projects:importedProjects};

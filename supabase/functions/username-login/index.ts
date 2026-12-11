@@ -8,9 +8,7 @@ const allowedOrigins = new Set([
 ]);
 
 function corsHeaders(origin: string | null): Record<string, string> {
-  const allowedOrigin = origin && allowedOrigins.has(origin)
-    ? origin
-    : "https://kodelith.github.io";
+  const allowedOrigin = origin && allowedOrigins.has(origin) ? origin : "https://kodelith.github.io";
   return {
     "Access-Control-Allow-Origin": allowedOrigin,
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -66,7 +64,6 @@ Deno.serve(async (request: Request) => {
   });
 
   if (action === "activate") {
-    // Claim the invitation first so two requests cannot activate the same username.
     const { data: invite, error: inviteError } = await admin
       .from("account_invites")
       .delete()
@@ -93,7 +90,7 @@ Deno.serve(async (request: Request) => {
       email: syntheticEmail,
       password,
       email_confirm: true,
-      user_metadata: { username: invite.username },
+      app_metadata: { auth_method: "orbit_username" },
     });
 
     if (createError || !created.user) {
@@ -128,8 +125,14 @@ Deno.serve(async (request: Request) => {
   }
   if (!profile) return jsonResponse(401, { error: "Incorrect username or password." }, cors);
 
+  const { data: userResult, error: userError } = await admin.auth.admin.getUserById(profile.id);
+  if (userError || !userResult.user?.email) {
+    console.error("Could not load the account for username sign-in:", userError?.message ?? "No email address");
+    return jsonResponse(503, { error: "Sign-in is temporarily unavailable." }, cors);
+  }
+
   const { data: signIn, error: signInError } = await auth.auth.signInWithPassword({
-    email: syntheticEmail,
+    email: userResult.user.email,
     password,
   });
   if (signInError || !signIn.session) {

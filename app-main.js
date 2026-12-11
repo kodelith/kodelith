@@ -6,12 +6,13 @@
       // Optional CDN dependencies must never abort the core application startup.
       // Promise.all() in the dependency loader can reject when any CDN is unavailable;
       // race a rejection-safe promise so the local editor and workspace still initialize.
+      const editorDependenciesReady = window.__kodelithEditorReady || window.__kodelithDependenciesReady;
       await Promise.race([
-        Promise.resolve(window.__kodelithDependenciesReady).catch(error => {
-          console.warn("Kodelith optional dependencies failed; continuing with local fallbacks:", error);
+        Promise.resolve(editorDependenciesReady).catch(error => {
+          console.warn("Kodelith editor dependencies failed; continuing with the native editor:", error);
           return null;
         }),
-        new Promise(resolve => setTimeout(resolve, 3600))
+        new Promise(resolve => setTimeout(resolve, 4200))
       ]);
       await Promise.race([
         Promise.resolve(window.__kodelithMonacoReady).catch(error => {
@@ -239,7 +240,7 @@ button.addEventListener("click", () => {
         aiSend: document.getElementById("aiSend")
       };
 
-      // Monaco is the primary editor. CodeMirror remains a network-failure fallback.
+      // The page loader currently disables Monaco; CodeMirror is primary, with the native textarea as the offline fallback.
       const nativeEditor = elements.editor;
       let codeMirror = null;
       if (window.monaco && window.KodelithMonacoAdapter) {
@@ -591,10 +592,10 @@ button.addEventListener("click", () => {
       let cloudSaveDirty = false;
       let aiBusy = false;
 
-      function isLegacyStarterFiles(files) {
-        const names = Object.keys(starterFiles);
-        const keys = Object.keys(files || {});
-        return keys.length === names.length && names.every(name => files[name] === starterFiles[name]);
+      function isLegacyStarterFiles(_files) {
+        // Preserve user files even when they exactly match an older starter template.
+        // Content-based migration can silently erase an untouched project.
+        return false;
       }
 
       function makeStarterProject(name) {
@@ -604,7 +605,7 @@ button.addEventListener("click", () => {
       function isOrbitInternalSourceLeak(content) {
         if (typeof content !== "string" || content.length < 300) return false;
         const markers = ["syncProfileWebsitePreviews", "buildShareablePreview", "friendDisplayName", "friendRequestRows"];
-        return markers.filter(marker => content.includes(marker)).length >= 2 && !/<\\s*html[\\s>]/i.test(content);
+        return markers.filter(marker => content.includes(marker)).length >= 2 && !/<\s*html[\s>]/i.test(content);
       }
 
       // Never automatically delete or rewrite user project files based on their contents.
@@ -833,6 +834,8 @@ button.addEventListener("click", () => {
       }
 
             let cloudLoading = false;
+      let pendingCloudSession = null;
+      let cloudLoadGeneration = 0;
 
       async function loadCloudWorkspace(session) {
         if (!session || !session.user) return;
@@ -843,8 +846,13 @@ button.addEventListener("click", () => {
           return;
         }
         if (loadedCloudUserId === userId && cloudReady) return;
-        if (cloudLoading) return;
+        if (cloudLoading) {
+          pendingCloudSession = session;
+          if (cloudUser?.id !== userId) cloudLoadGeneration += 1;
+          return;
+        }
         cloudLoading = true;
+        const loadGeneration = cloudLoadGeneration;
         const localWorkspace = state;
         const cachedWorkspace = readCloudCache(userId);
         const hasCachedProjects = !!cachedWorkspace && Object.keys(cachedWorkspace.projects || {}).length > 0;
@@ -873,6 +881,7 @@ button.addEventListener("click", () => {
         }
         try {
           const { data: rows, error: projectError } = await supabaseClient.from("projects").select("id, name, data").order("updated_at", { ascending: false });
+          if (loadGeneration !== cloudLoadGeneration || cloudUser?.id !== userId) return;
           if (projectError) throw projectError;
           if (!Array.isArray(rows)) throw new Error("Project data is unavailable.");
           const projects = {};
@@ -907,7 +916,6 @@ button.addEventListener("click", () => {
           const pendingLocalChanges = JSON.stringify(workingWorkspace) !== JSON.stringify(baselineWorkspace);
           state = (!rows.length && !hasCachedProjects) ? remoteWorkspace : mergePendingWorkspaceEdits(baselineWorkspace,workingWorkspace,remoteWorkspace);
           cloudReady = true;
-          cloudLoading = false;
           elements.accountButton.textContent = "Accounts";
           elements.accountButton.title = `Signed in as ${String(session.user.email||"your account").split("@")[0]}. Click to switch accounts or add another.`;
           elements.accountButton.disabled = false;
@@ -920,7 +928,7 @@ button.addEventListener("click", () => {
           render();
           if (!rows.length || pendingLocalChanges) saveCloudProjects();
         } catch (error) {
-          cloudLoading = false;
+          if (loadGeneration !== cloudLoadGeneration || cloudUser?.id !== userId) return;
           console.error("Could not refresh Kodelith projects from the cloud:",error);
           cloudReady = false;
           elements.accountButton.textContent = "Accounts";
@@ -932,10 +940,20 @@ button.addEventListener("click", () => {
           elements.saveLabel.textContent = "Offline copy";
           elements.saveDot.style.background = "var(--orange)";
           showToast("Cloud sync is unavailable. Your workspace is still open and changes are cached on this device.");
+        } finally {
+          cloudLoading = false;
+          const nextSession = pendingCloudSession;
+          pendingCloudSession = null;
+          if (nextSession?.user?.id && (loadedCloudUserId !== nextSession.user.id || !cloudReady)) {
+            queueMicrotask(() => void loadCloudWorkspace(nextSession));
+          }
         }
       }
 
       function handleSignedOut() {
+        // Invalidate any in-flight project fetch before clearing the signed-out workspace.
+        cloudLoadGeneration += 1;
+        pendingCloudSession = null;
         // Preserve this account's recovery copy, but never leave its workspace visible to the next user.
         const previousUserId = cloudUser?.id || "";
         if (previousUserId) {
@@ -1468,10 +1486,8 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
         const ok=await askForConfirmation({title:"Delete this file?",description:`Delete "${file}" from this project?`,note:"This moves the file to Settings → Bin. You can restore it later.",confirmText:"Delete file",destructive:true});
         if(!ok||!Object.hasOwn(project.files,file))return;
         const fileContent=String(project.files[file]??"");
-        if(fileContent.trim().length>0){
-          try { await addTrashItem({kind:"file",project_id:state.activeProject,project_name:project.name,file_name:file,content:fileContent}); }
-          catch(error) { showToast("The file was not deleted because its Bin backup could not be saved."); return; }
-        }
+        try { await addTrashItem({kind:"file",project_id:state.activeProject,project_name:project.name,file_name:file,content:fileContent}); }
+        catch(error) { showToast("The file was not deleted because its Bin backup could not be saved."); return; }
         fileDeletionUndo.push({projectId:state.activeProject,file,content:project.files[file],openFiles:[...project.openFiles],activeFile:project.activeFile});fileDeletionRedo.length=0;
         delete project.files[file];project.openFiles=project.openFiles.filter(x=>x!==file);
         if(project.activeFile===file){project.activeFile=project.openFiles.at(-1)||Object.keys(project.files)[0]||"";elements.editor.dataset.file="";}
@@ -2124,7 +2140,7 @@ async function sendAiMessage(event) {
           return out.join("\n") + "\n";
         };
         const formatBraces = input => {
-          let out = "", depth = 0, line = "", quote = "", escaped = false, lineComment = false, blockComment = false;
+          let out = "", depth = 0, line = "", quote = "", escaped = false, lineComment = false, blockComment = false, parenthesesDepth = 0, bracketsDepth = 0;
           const flush = () => { const value = line.trim(); if (value) out += indentUnit.repeat(Math.max(0, depth)) + value + "\n"; line = ""; };
           for (let i=0;i<input.length;i++) {
             const ch=input[i], next=input[i+1];
@@ -2134,9 +2150,13 @@ async function sendAiMessage(event) {
             if (ch === "'" || ch === '"' || ch === "`") { quote=ch; line+=ch; continue; }
             if (ch === "/" && next === "/") { line += ch+next; i++; lineComment=true; continue; }
             if (ch === "/" && next === "*") { line += ch+next; i++; blockComment=true; continue; }
-            if (ch === "{") { line=line.trimEnd(); line += " {"; flush(); depth++; continue; }
-            if (ch === "}") { flush(); depth=Math.max(0,depth-1); line="}"; if (next !== ";" && next !== "," && next !== ")" && next !== "]") flush(); continue; }
-            if (ch === ";") { line += ch; flush(); continue; }
+            if (ch === "(") { parenthesesDepth++; line += ch; continue; }
+            if (ch === ")") { parenthesesDepth = Math.max(0, parenthesesDepth - 1); line += ch; continue; }
+            if (ch === "[") { bracketsDepth++; line += ch; continue; }
+            if (ch === "]") { bracketsDepth = Math.max(0, bracketsDepth - 1); line += ch; continue; }
+            if (ch === "{" && parenthesesDepth === 0 && bracketsDepth === 0) { line=line.trimEnd(); line += " {"; flush(); depth++; continue; }
+            if (ch === "}" && parenthesesDepth === 0 && bracketsDepth === 0) { flush(); depth=Math.max(0,depth-1); line="}"; if (next !== ";" && next !== "," && next !== ")" && next !== "]") flush(); continue; }
+            if (ch === ";" && parenthesesDepth === 0 && bracketsDepth === 0) { line += ch; flush(); continue; }
             if (ch === "\n" || ch === "\r") { flush(); continue; }
             line += ch;
           }
@@ -2302,7 +2322,6 @@ async function sendAiMessage(event) {
           if(typeof content!=="string")return tag;
           linkedScripts.push(content);return "";
         });
-        if(!linkedStyles.length&&typeof files["style.css"]==="string")linkedStyles.push(files["style.css"]);
         if(!linkedScripts.length&&typeof files["script.js"]==="string")linkedScripts.push(files["script.js"]);
         const styleTag = linkedStyles.map(css=>"<style>"+css.replace(/<\/style/gi,"<\\/style")+"</style>").join("") + "<style id=\"kodelith-live-css\"></style>";
         // The preview iframe intentionally has an opaque sandbox origin, so native localStorage is unavailable.
@@ -2825,13 +2844,20 @@ async function sendAiMessage(event) {
         try { const items=JSON.parse(localStorage.getItem(localTrashKey())||"[]"); return Array.isArray(items)?items.filter(item=>new Date(item.expires_at).getTime()>Date.now()):[]; }
         catch { return []; }
       }
-      function writeLocalTrash(items) { try { localStorage.setItem(localTrashKey(),JSON.stringify(items)); } catch(error) { console.warn("Could not save local Bin:",error); } }
+      function writeLocalTrash(items) {
+        try { localStorage.setItem(localTrashKey(),JSON.stringify(items)); return true; }
+        catch(error) { console.warn("Could not save local Bin:",error); return false; }
+      }
       async function addTrashItem(item) {
         const record={...item,deleted_at:new Date().toISOString(),expires_at:new Date(Date.now()+7*86400000).toISOString()};
         if(cloudUser && cloudReady && supabaseClient) {
           const {error}=await supabaseClient.from("trash_items").insert({user_id:cloudUser.id,kind:record.kind,project_id:String(record.project_id),project_name:record.project_name,file_name:record.file_name||null,content:record.content??null,project_data:record.project_data??null,deleted_at:record.deleted_at,expires_at:record.expires_at});
           if(error) throw error;
-        } else { const items=readLocalTrash(); items.unshift({...record,local_id:crypto.randomUUID()}); writeLocalTrash(items); }
+        } else {
+          const items=readLocalTrash();
+          items.unshift({...record,local_id:crypto.randomUUID()});
+          if (!writeLocalTrash(items)) throw new Error("The Bin backup could not be saved on this device. Free browser storage space and try again.");
+        }
       }
       function formatTrashDate(value) {
         const date=new Date(value); return Number.isNaN(date.getTime())?"Unknown":date.toLocaleString();
@@ -2866,7 +2892,10 @@ async function sendAiMessage(event) {
         } catch(error) { console.error("Could not load Kodelith Bin:",error);list.replaceChildren();const empty=document.createElement("div");empty.className="settings-empty";empty.textContent="Couldn't load the Bin. Check your connection and try again.";list.append(empty); }
       }
       async function removeTrashRecord(item) {
-        if(item._local){writeLocalTrash(readLocalTrash().filter(entry=>entry.local_id!==item.local_id));return;}
+        if(item._local){
+          if(!writeLocalTrash(readLocalTrash().filter(entry=>entry.local_id!==item.local_id))) throw new Error("Could not update the local Bin. Free browser storage space and try again.");
+          return;
+        }
         const {error}=await supabaseClient.from("trash_items").delete().eq("id",item.id).eq("user_id",cloudUser.id);
         if(error) throw error;
       }
@@ -2876,7 +2905,7 @@ async function sendAiMessage(event) {
             const data=item.project_data||{};let id=String(item.project_id);
             if(Object.hasOwn(state.projects,id)) id=crypto.randomUUID();
             const files=data.files&&typeof data.files==="object"?data.files:{};
-            state.projects[id]={name:item.project_name,files,activeFile:Object.hasOwn(files,data.activeFile)?data.activeFile:Object.keys(files)[0]||"",openFiles:Array.isArray(data.openFiles)?data.openFiles.filter(file=>Object.hasOwn(files,file)):Object.keys(files)};
+            state.projects[id]={name:item.project_name,files,folders:Array.isArray(data.folders)?data.folders.filter(folder=>typeof folder==="string"):[],activeFile:Object.hasOwn(files,data.activeFile)?data.activeFile:Object.keys(files)[0]||"",openFiles:Array.isArray(data.openFiles)?data.openFiles.filter(file=>Object.hasOwn(files,file)):Object.keys(files)};
             state.activeProject=id;
           } else {
             const project=state.projects[String(item.project_id)];
@@ -2886,7 +2915,7 @@ async function sendAiMessage(event) {
           }
           const restoredId=state.activeProject,restoredProject=state.projects[restoredId];
           if(cloudUser&&cloudReady){
-            const {error}=await supabaseClient.from("projects").upsert({id:restoredId,user_id:cloudUser.id,name:restoredProject.name,data:{files:restoredProject.files,activeFile:restoredProject.activeFile,openFiles:restoredProject.openFiles},updated_at:new Date().toISOString()});
+            const {error}=await supabaseClient.from("projects").upsert({id:restoredId,user_id:cloudUser.id,name:restoredProject.name,data:{files:restoredProject.files,folders:restoredProject.folders||[],activeFile:restoredProject.activeFile,openFiles:restoredProject.openFiles},updated_at:new Date().toISOString()});
             if(error) throw error;
             cloudProjectIds.add(restoredId);writeCloudCache(cloudUser.id);
           } else { localStorage.setItem(STORAGE_KEY,JSON.stringify(state)); }
@@ -3187,9 +3216,10 @@ async function sendAiMessage(event) {
         let html=files[htmlName];
         const css=typeof files["style.css"]==="string"?files["style.css"]:"";
         const js=typeof files["script.js"]==="string"?files["script.js"]:"";
-        html=html.replace(/<link\b(?=[^>]*\bhref\s*=\s*["']style\.css["'])[^>]*>/gi,"");
+        const explicitStyleLink=html.match(/<link\b[^>]*\bhref\s*=\s*["'](?:\.\/)?style\.css(?:[?#][^"']*)?["'][^>]*>/i);
+        if(explicitStyleLink)html=html.replace(explicitStyleLink[0],"");
         html=html.replace(/<script\b(?=[^>]*\bsrc\s*=\s*["']script\.js["'])[^>]*>\s*<\/script\s*>/gi,"");
-        const styleTag=css?"<style>"+css+"</style>":"";
+        const styleTag=explicitStyleLink&&css?"<style>"+css.replace(/<\/style/gi,"<\\/style")+"</style>":"";
         const scriptTag=js?"<script>"+js.replace(/<\/script/gi,"<\\/script")+"<" + "/script>":"";
         if(/<\/head\s*>/i.test(html))html=html.replace(/<\/head\s*>/i,styleTag+"</head>");
         else html=styleTag+html;
@@ -3738,6 +3768,11 @@ async function sendAiMessage(event) {
       let destructiveConfirmRemaining = 0;
       let destructiveConfirmRequired = false;
       function askForConfirmation({ title, description, note, confirmText = "Confirm", cancelText = "Cancel", destructive = false }) {
+        if (confirmDialogResolver) {
+          const resolvePrevious = confirmDialogResolver;
+          confirmDialogResolver = null;
+          resolvePrevious(false);
+        }
         const backdrop = document.getElementById("confirmDialogBackdrop");
         const accept = document.getElementById("acceptConfirmDialog");
         const noteNode = backdrop.querySelector(".dialog-note");
@@ -3796,8 +3831,6 @@ async function sendAiMessage(event) {
             update();
             if (destructiveConfirmRemaining === 0) window.clearInterval(destructiveConfirmTimer);
           }, 1000);
-          const previousResolve = confirmDialogResolver;
-          void previousResolve;
         } else {
           accept.disabled = false;
         }
@@ -4006,7 +4039,7 @@ async function sendAiMessage(event) {
         const p=state.projects[id];if(!p)return;
         const ok=await askForConfirmation({title:"Delete project?",description:`Delete "${p.name}" and all its files?`,note:"This moves the project to Settings → Bin. You can restore it later.",confirmText:"Delete project",destructive:true});
         if(!ok||!state.projects[id])return;
-        try{await addTrashItem({kind:"project",project_id:id,project_name:p.name,project_data:{files:p.files,activeFile:p.activeFile,openFiles:p.openFiles}});}catch(error){showToast("Project was not deleted because its Bin backup could not be saved.");return;}
+        try{await addTrashItem({kind:"project",project_id:id,project_name:p.name,project_data:{files:p.files,folders:p.folders||[],activeFile:p.activeFile,openFiles:p.openFiles}});}catch(error){showToast("Project was not deleted because its Bin backup could not be saved.");return;}
         delete state.projects[id];if(state.activeProject===id)state.activeProject=Object.keys(state.projects)[0]||"";
         elements.editor.dataset.file="";render();if(cloudUser&&cloudReady)saveCloudProjects();else scheduleSave();if(typeof scheduleOrbitContextSync==="function")scheduleOrbitContextSync();showToast("Project deleted. Find it in Settings → Bin for 7 days.");
       }
@@ -4075,7 +4108,7 @@ async function sendAiMessage(event) {
           const path=normalizeDeployPath(name);
           const parts=path.split("/");
           if(!path||path.startsWith("/")||parts.some(part=>!part||part==="."||part==="..")||Array.from(path).some(ch=>{const code=ch.charCodeAt(0);return code<32||code===127;}))throw new Error("Invalid file path: "+JSON.stringify(name));
-          if(parts.some(part=>/^\\.env(?:\\.|$)/i.test(part)||part.toLowerCase()===".git"||part.toLowerCase()==="node_modules"||part.toLowerCase()==="__macosx"))throw new Error("Kodelith blocked a private or generated file path: "+name);
+          if(parts.some(part=>/^\.env(?:\.|$)/i.test(part)||part.toLowerCase()===".git"||part.toLowerCase()==="node_modules"||part.toLowerCase()==="__macosx"))throw new Error("Kodelith blocked a private or generated file path: "+name);
           const size=encoder.encode(content).byteLength;
           if(size>20*1024*1024)throw new Error(name+" is larger than the 20 MB per-file limit.");
           total+=size;if(total>30*1024*1024)throw new Error("This selection exceeds the 30 MB total deploy limit.");
@@ -4301,9 +4334,9 @@ async function sendAiMessage(event) {
 
       async function importProject(file) {
         try {
-          let projectName = String(file.name || "Imported project").replace(/\\.(?:zip|json)$/i, "").replace(/[-_]+/g," ").trim() || "Imported project";
+          let projectName = String(file.name || "Imported project").replace(/\.(?:zip|json)$/i, "").replace(/[-_]+/g," ").trim() || "Imported project";
           let files = {};
-          if (/\\.zip$/i.test(file.name || "")) {
+          if (/\.zip$/i.test(file.name || "")) {
             const bytes = new Uint8Array(await file.arrayBuffer());
             if (bytes.byteLength > 12 * 1024 * 1024) throw new Error("ZIP is too large. Keep project uploads under 12 MB.");
             const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -4344,9 +4377,10 @@ async function sendAiMessage(event) {
             ));
           }
           if (!Object.keys(files).length) throw new Error("The project doesn't contain any supported text files.");
+          if (Object.keys(state.projects || {}).length >= 3) throw new Error("You can keep up to 3 projects. Delete one before importing another.");
           const id = makeProjectId(projectName);
-          const firstFile = Object.keys(files).find(name => /\\.html?$/i.test(name)) || Object.keys(files)[0];
-          state.projects[id] = { name: projectName, files, activeFile: firstFile, openFiles: [firstFile] };
+          const firstFile = Object.keys(files).find(name => /\.html?$/i.test(name)) || Object.keys(files)[0];
+          state.projects[id] = { name: projectName, files, folders: [], activeFile: firstFile, openFiles: [firstFile] };
           state.activeProject = id;
           elements.editor.dataset.file = "";
           render();
@@ -4805,7 +4839,7 @@ async function sendAiMessage(event) {
         const data = event.data;
         if (!data || typeof data !== "object") return;
         if (data.type === "kodelith-preview-storage") {
-          if (typeof data.projectId !== "string" || !data.projectId || !data.store || typeof data.store !== "object" || Array.isArray(data.store)) return;
+          if (typeof data.projectId !== "string" || !data.projectId || data.projectId !== state.activeProject || !Object.hasOwn(state.projects,data.projectId) || !data.store || typeof data.store !== "object" || Array.isArray(data.store)) return;
           try {
             const serialized = JSON.stringify(data.store);
             if (serialized.length <= 1500000) localStorage.setItem("kodelith-preview-storage:" + data.projectId, serialized);

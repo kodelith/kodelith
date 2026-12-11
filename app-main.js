@@ -4104,43 +4104,52 @@ async function sendAiMessage(event) {
         document.body.append(menu);const close=e=>{if(!menu.contains(e.target)){menu.remove();document.removeEventListener("pointerdown",close);}};setTimeout(()=>document.addEventListener("pointerdown",close),0);
       }
 
-      function renameProjectFile(oldName,value) {
+            function renameProjectFile(oldName,value) {
         const nextName=value.trim();
         if(!nextName||/[\\/:*?"<>|]/.test(nextName)){showToast("Enter a valid file name without slashes or special characters.");return false;}
-        const project=currentProject(); if(!Object.hasOwn(project.files,oldName))return false;
+        const project=currentProject();
+        if(!project||!Object.hasOwn(project.files,oldName))return false;
         if(nextName!==oldName&&Object.hasOwn(project.files,nextName)){showToast("A file with that name already exists.");return false;}
         if(nextName===oldName)return true;
-        project.files[nextName]=project.files[oldName];delete project.files[oldName];
-        project.openFiles=project.openFiles.map(name=>name===oldName?nextName:name);
+        if(project.activeFile===oldName&&elements.editor.dataset.file===oldName) {
+          saveEditorValue();
+          window.clearTimeout(saveTimer);
+          saveTimer=0;
+        }
+        project.files[nextName]=project.files[oldName];
+        delete project.files[oldName];
+        project.openFiles=(project.openFiles||[]).map(name=>name===oldName?nextName:name);
         if(project.activeFile===oldName)project.activeFile=nextName;
         if(elements.editor.dataset.file===oldName)elements.editor.dataset.file=nextName;
         render();scheduleSave();showToast("File renamed.");return true;
       }
 
-      function moveExplorerFile(sourcePath,targetFolder) {
-         const project=currentProject();
-         if(!project||!Object.hasOwn(project.files,sourcePath))return false;
-         if(project.activeFile===sourcePath&&elements.editor.dataset.file===sourcePath)saveEditorValue();
-         const fileName=sourcePath.split("/").pop();
-         const destination=targetFolder?targetFolder+"/"+fileName:fileName;
-         if(destination===sourcePath){showToast("That file is already in this folder.");return false;}
-         if(targetFolder===sourcePath||targetFolder.startsWith(sourcePath+"/")){showToast("A file cannot be moved into itself.");return false;}
-         if(Object.hasOwn(project.files,destination)){showToast("A file with that name already exists in the destination folder.");return false;}
-         project.files[destination]=project.files[sourcePath];delete project.files[sourcePath];
-         project.openFiles=(project.openFiles||[]).map(file=>file===sourcePath?destination:file);
-         if(project.activeFile===sourcePath)project.activeFile=destination;
-         if(elements.editor.dataset.file===sourcePath)elements.editor.dataset.file=destination;
-         if(project.previewFile===sourcePath)project.previewFile=destination;
-         if(currentPreviewFile===sourcePath)currentPreviewFile=destination;
-         if(!Array.isArray(project.folders))project.folders=[];
-         let path="";for(const part of destination.split("/").slice(0,-1)){path=path?path+"/"+part:part;if(!project.folders.includes(path))project.folders.push(path);}
-         render();scheduleSave();
-         if(typeof scheduleOrbitContextSync==="function")scheduleOrbitContextSync();
-         buildPreview(project.previewFile);
-         showToast("Moved "+fileName+" to "+(targetFolder||"workspace")+".");return true;
-       }
+      function moveExplorerFile(sourcePath,targetFolder="") {
+        targetFolder=String(targetFolder||"").replace(/\\/g,"/").replace(/^\/+|\/+$/g,"");
+        const project=currentProject();
+        if(!project||!Object.hasOwn(project.files,sourcePath))return false;
+        if(project.activeFile===sourcePath&&elements.editor.dataset.file===sourcePath)saveEditorValue();
+        const fileName=sourcePath.split("/").pop();
+        const destination=targetFolder?targetFolder+"/"+fileName:fileName;
+        if(destination===sourcePath){showToast("That file is already in this folder.");return false;}
+        if(targetFolder===sourcePath||targetFolder.startsWith(sourcePath+"/")){showToast("A file cannot be moved into itself.");return false;}
+        if(Object.hasOwn(project.files,destination)){showToast("A file with that name already exists in the destination folder.");return false;}
+        project.files[destination]=project.files[sourcePath];delete project.files[sourcePath];
+        project.openFiles=(project.openFiles||[]).map(file=>file===sourcePath?destination:file);
+        if(project.activeFile===sourcePath)project.activeFile=destination;
+        if(elements.editor.dataset.file===sourcePath)elements.editor.dataset.file=destination;
+        if(project.previewFile===sourcePath)project.previewFile=destination;
+        if(currentPreviewFile===sourcePath)currentPreviewFile=destination;
+        if(!Array.isArray(project.folders))project.folders=[];
+        let path="";
+        for(const part of destination.split("/").slice(0,-1)){path=path?path+"/"+part:part;if(!project.folders.includes(path))project.folders.push(path);}
+        render();scheduleSave();
+        if(typeof scheduleOrbitContextSync==="function")scheduleOrbitContextSync();
+        buildPreview(project.previewFile);
+        showToast("Moved "+fileName+" to "+(targetFolder||"workspace")+".");return true;
+      }
 
-       function createFile(name) {
+function createFile(name) {
         if (!currentProject()) createProject("My Project");
         const file = name.trim().replace(/\\/g,"/");
         if (!file || file.startsWith("/") || file.split("/").some(part=>!part||part==="."||part===".."||/[\\:*?"<>|]/.test(part))) { showToast("Enter a valid relative file path, such as pages/about.html."); return false; }
@@ -4499,67 +4508,105 @@ async function sendAiMessage(event) {
         showToast(`Exported ${files.length} project file${files.length === 1 ? "" : "s"} as a ZIP. Extract it to use your actual HTML, CSS and JavaScript files.`);
       }
 
-      async function importProject(file) {
+            async function importProject(file) {
+        const MAX_IMPORT_BYTES=12*1024*1024;
+        const MAX_IMPORT_FILES=500;
+        const MAX_IMPORT_PATH=180;
+        const isSafeImportedPath=value=>{
+          if(typeof value!=="string"||!value.trim()||value.length>MAX_IMPORT_PATH||value.includes("\0"))return false;
+          const normalized=value.replace(/\\/g,"/");
+          if(normalized.startsWith("/")||normalized.endsWith("/"))return false;
+          return normalized.split("/").every(part=>part&&part!=="."&&part!==".."&&!/[<>:"|?*]/.test(part));
+        };
         try {
-          let projectName = String(file.name || "Imported project").replace(/\\.(?:zip|json)$/i, "").replace(/[-_]+/g," ").trim() || "Imported project";
-          let files = {};
-          if (/\\.zip$/i.test(file.name || "")) {
-            const bytes = new Uint8Array(await file.arrayBuffer());
-            if (bytes.byteLength > 12 * 1024 * 1024) throw new Error("ZIP is too large. Keep project uploads under 12 MB.");
-            const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-            const decoder = new TextDecoder("utf-8", { fatal: true });
-            let offset = 0;
-            while (offset + 30 <= bytes.length && view.getUint32(offset, true) === 0x04034b50) {
-              const flags = view.getUint16(offset + 6, true);
-              const method = view.getUint16(offset + 8, true);
-              const compressedSize = view.getUint32(offset + 18, true);
-              const nameLength = view.getUint16(offset + 26, true);
-              const extraLength = view.getUint16(offset + 28, true);
-              if ((flags & 0x08) || method !== 0) throw new Error("Use an Kodelith-exported ZIP (stored files, no compression).");
-              const nameStart = offset + 30;
-              const dataStart = nameStart + nameLength + extraLength;
-              const dataEnd = dataStart + compressedSize;
-              if (dataEnd > bytes.length) throw new Error("This ZIP is incomplete or invalid.");
-              const rawName = decoder.decode(bytes.subarray(nameStart, nameStart + nameLength));
-              const name = rawName.replace(/\\/g,"/");
-              const parts = name.split("/");
-              if (!name.endsWith("/") && !name.startsWith("/") && !parts.some(part => part === "..") && !name.startsWith("__MACOSX/")) {
-                const extension = name.split(".").pop().toLowerCase();
-                const textExtensions = ["html","htm","css","js","mjs","cjs","json","md","txt","svg","xml","csv","yml","yaml","toml","webmanifest","map"];
-                if (textExtensions.includes(extension)) {
-                  try { files[name] = decoder.decode(bytes.subarray(dataStart,dataEnd)); } catch { /* Skip binary or invalid UTF-8 files. */ }
-                }
-              }
-              offset = dataEnd;
+          if(!file||typeof file.size!=="number")throw new Error("Choose a ZIP or Kodelith project JSON file.");
+          if(file.size>MAX_IMPORT_BYTES)throw new Error("Project uploads must be 12 MB or smaller.");
+          if(Object.keys(state.projects||{}).length>=3) {
+            showToast("You have used all 3 project slots. Delete a project before importing another.");
+            return;
+          }
+          let projectName=String(file.name||"Imported project").replace(/\.(?:zip|json)$/i,"").replace(/[-_]+/g," ").trim()||"Imported project";
+          let files={};
+          let totalContentBytes=0;
+          const acceptFile=(name,content)=>{
+            if(!isSafeImportedPath(name))throw new Error("The import contains an unsafe or invalid file path: "+String(name).slice(0,80));
+            if(Object.hasOwn(files,name))throw new Error("The import contains a duplicate file path: "+name);
+            if(Object.keys(files).length>=MAX_IMPORT_FILES)throw new Error("A project can contain up to 500 files.");
+            totalContentBytes+=new TextEncoder().encode(content).byteLength;
+            if(totalContentBytes>MAX_IMPORT_BYTES)throw new Error("The extracted project contents exceed 12 MB.");
+            files[name]=content;
+          };
+          if(/\.zip$/i.test(file.name||"")) {
+            const bytes=new Uint8Array(await file.arrayBuffer());
+            const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+            const decoder=new TextDecoder("utf-8",{fatal:true});
+            const textExtensions=["html","htm","css","js","mjs","cjs","json","md","txt","svg","xml","csv","yml","yaml","toml","webmanifest","map"];
+            let offset=0,entryCount=0;
+            while(offset+30<=bytes.length&&view.getUint32(offset,true)===0x04034b50) {
+              const flags=view.getUint16(offset+6,true);
+              const method=view.getUint16(offset+8,true);
+              const compressedSize=view.getUint32(offset+18,true);
+              const nameLength=view.getUint16(offset+26,true);
+              const extraLength=view.getUint16(offset+28,true);
+              if((flags&0x08)||method!==0)throw new Error("Use a Kodelith-exported ZIP (stored files, no compression).");
+              const nameStart=offset+30;
+              const dataStart=nameStart+nameLength+extraLength;
+              const dataEnd=dataStart+compressedSize;
+              if(dataStart>bytes.length||dataEnd>bytes.length)throw new Error("This ZIP is incomplete or invalid.");
+              const rawName=decoder.decode(bytes.subarray(nameStart,nameStart+nameLength));
+              const name=rawName.replace(/\\/g,"/");
+              offset=dataEnd;
+              if(name.endsWith("/")||name.startsWith("__MACOSX/"))continue;
+              if(!isSafeImportedPath(name))throw new Error("The ZIP contains an unsafe or invalid file path.");
+              const extension=name.split(".").pop().toLowerCase();
+              if(!textExtensions.includes(extension))continue;
+              if(++entryCount>MAX_IMPORT_FILES)throw new Error("A project can contain up to 500 files.");
+              let content;
+              try { content=decoder.decode(bytes.subarray(dataStart,dataEnd)); }
+              catch { continue; }
+              acceptFile(name,content);
             }
-            if (!Object.keys(files).length) throw new Error("No supported text files were found in this ZIP.");
+            if(offset+4>bytes.length||view.getUint32(offset,true)!==0x02014b50) {
+              throw new Error("This ZIP is incomplete or invalid (central directory missing).");
+            }
+            if(!Object.keys(files).length)throw new Error("No supported text files were found in this ZIP.");
           } else {
-            const payload = JSON.parse(await file.text());
-            if (!payload || payload.format !== "orbit-project" || !payload.files || typeof payload.files !== "object" || Array.isArray(payload.files)) {
+            const payload=JSON.parse(await file.text());
+            if(!payload||payload.format!=="orbit-project"||!payload.files||typeof payload.files!=="object"||Array.isArray(payload.files)) {
               throw new Error("Choose a valid Kodelith ZIP or Kodelith project JSON backup.");
             }
-            projectName = typeof payload.name === "string" && payload.name.trim() ? payload.name.trim() : projectName;
-            files = Object.fromEntries(Object.entries(payload.files).filter(([name, text]) =>
-              typeof name === "string" && name.trim() && typeof text === "string" && !name.startsWith("/") && !name.split(/[\\\\/]/).includes("..")
-            ));
+            projectName=typeof payload.name==="string"&&payload.name.trim()?payload.name.trim():projectName;
+            if(Object.keys(payload.files).length>MAX_IMPORT_FILES)throw new Error("A project can contain up to 500 files.");
+            for(const [name,content] of Object.entries(payload.files)) {
+              if(typeof content!=="string")throw new Error("The project contains a file with invalid content.");
+              acceptFile(name.replace(/\\/g,"/"),content);
+            }
           }
-          if (!Object.keys(files).length) throw new Error("The project doesn't contain any supported text files.");
-          const id = makeProjectId(projectName);
-          const firstFile = Object.keys(files).find(name => /\\.html?$/i.test(name)) || Object.keys(files)[0];
-          state.projects[id] = { name: projectName, files, activeFile: firstFile, openFiles: [firstFile] };
-          state.activeProject = id;
-          elements.editor.dataset.file = "";
+          if(projectName.length>60)throw new Error("Project names must be 60 characters or fewer.");
+          if(!Object.keys(files).length)throw new Error("The project doesn't contain any supported text files.");
+          const id=makeProjectId(projectName);
+          const firstFile=Object.keys(files).find(name=>/\.html?$/i.test(name))||Object.keys(files)[0];
+          const folders=[];
+          for(const name of Object.keys(files)) {
+            let path="";
+            for(const part of name.split("/").slice(0,-1)) {
+              path=path?path+"/"+part:part;
+              if(!folders.includes(path))folders.push(path);
+            }
+          }
+          state.projects[id]={name:projectName,files,folders,activeFile:firstFile,openFiles:[firstFile]};
+          state.activeProject=id;
+          elements.editor.dataset.file="";
           render();
           scheduleSave();
-          showToast(`Imported ${projectName} with ${Object.keys(files).length} file(s).`);
-        } catch (error) {
-          console.error("Could not import the Kodelith project:", error);
-          showToast(error instanceof SyntaxError ? "That file isn't valid project JSON." : error.message || "Couldn't import the project.");
+          showToast("Imported "+projectName+" with "+Object.keys(files).length+" file(s).");
+        } catch(error) {
+          console.error("Could not import the Kodelith project:",error);
+          showToast(error instanceof SyntaxError?"That file isn't valid project JSON.":error.message||"Couldn't import the project.");
         } finally {
-          elements.importInput.value = "";
+          if(elements.importInput)elements.importInput.value="";
         }
       }
-
 
       function updateVerifiedProfileBadge(){if(!elements.profileButton)return;const old=elements.profileButton.querySelector(".profile-verified-badge");const show=Boolean(profileRecord?.is_verified||profileRecord?.has_shop_badge||String(profileRecord?.username||"").toLowerCase()==="sagar");if(show&&!old){const badge=document.createElement("span");badge.className="profile-verified-badge";badge.textContent="✓";badge.title="Kodelith profile badge";badge.setAttribute("aria-label","Kodelith profile badge");elements.profileButton.append(badge);}else if(!show&&old)old.remove();}
       const feedbackActivity=document.getElementById("feedbackActivity");let feedbackCooldownTimer=0;function feedbackCooldownKey(){return "kodelith-feedback-next-"+String(cloudUser?.id||"guest");}function refreshFeedbackAvailability(){if(feedbackCooldownTimer)clearTimeout(feedbackCooldownTimer);let until=0;try{until=Number(localStorage.getItem(feedbackCooldownKey())||0);}catch{}const remaining=until-Date.now();feedbackActivity.hidden=remaining>0;if(remaining>0){feedbackActivity.title="Feedback available again in 30 minutes";feedbackActivity.setAttribute("aria-label","Feedback temporarily unavailable");feedbackCooldownTimer=setTimeout(refreshFeedbackAvailability,remaining+50);}else{feedbackActivity.title="Send feedback";feedbackActivity.setAttribute("aria-label","Send feedback");}}function startFeedbackCooldown(){try{localStorage.setItem(feedbackCooldownKey(),String(Date.now()+1800000));}catch{}refreshFeedbackAvailability();}refreshFeedbackAvailability();feedbackActivity.addEventListener("click",()=>{if(!cloudUser||!supabaseClient){showToast("Sign in to send feedback.");document.getElementById("authBackdrop").hidden=false;return;}refreshFeedbackAvailability();if(feedbackActivity.hidden)return;document.getElementById("feedbackStatus").textContent="";document.getElementById("feedbackBackdrop").hidden=false;document.getElementById("feedbackMessage").focus();});

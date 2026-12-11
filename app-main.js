@@ -585,10 +585,21 @@ button.addEventListener("click", () => {
       let cloudUser = null;
       let cloudReady = false;
       let loadedCloudUserId = "";
-      let cloudProjectIds = new Set();
-      let cloudSaveQueue = Promise.resolve();
-      let cloudSaveRunning = false;
-      let cloudSaveDirty = false;
+      const cloudProjectIdsByUser = new Map();
+      const cloudSaveStatesByUser = new Map();
+      function cloudProjectIdsFor(userId) {
+        let ids = cloudProjectIdsByUser.get(userId);
+        if (!ids) { ids = new Set(); cloudProjectIdsByUser.set(userId, ids); }
+        return ids;
+      }
+      function cloudSaveStateFor(userId) {
+        let entry = cloudSaveStatesByUser.get(userId);
+        if (!entry) {
+          entry = { dirty: false, running: false, queue: Promise.resolve() };
+          cloudSaveStatesByUser.set(userId, entry);
+        }
+        return entry;
+      }
       let aiBusy = false;
 
       function isLegacyStarterFiles(files) {
@@ -729,24 +740,28 @@ button.addEventListener("click", () => {
         const userId = cloudUser && cloudUser.id;
         if (!userId || !supabaseClient || !cloudReady) return;
         writeCloudCache(userId);
-        cloudSaveDirty = true;
-        if (cloudSaveRunning) return cloudSaveQueue;
-        cloudSaveRunning = true;
+        const saveState = cloudSaveStateFor(userId);
+        saveState.dirty = true;
+        if (saveState.running) return saveState.queue;
+        saveState.running = true;
         elements.saveLabel.textContent = "Saving to cloud…";
         elements.saveDot.style.background = "var(--orange)";
-        cloudSaveQueue = (async () => {
+        saveState.queue = (async () => {
           try {
-            while (cloudSaveDirty && cloudUser && cloudUser.id === userId) {
-              cloudSaveDirty = false;
+            while (saveState.dirty && cloudUser && cloudUser.id === userId) {
+              saveState.dirty = false;
               const snapshot = JSON.parse(JSON.stringify(state));
               const rows = Object.entries(snapshot.projects).map(([id, project]) => ({
                 id, user_id: userId, name: project.name,
                 data: { files: project.files, folders: project.folders || [], activeFile: project.activeFile, openFiles: project.openFiles },
                 updated_at: new Date().toISOString()
               }));
-              if (rows.length) { const { error } = await supabaseClient.from("projects").upsert(rows); if (error) throw error; }
+              if (rows.length) {
+                const { error } = await supabaseClient.from("projects").upsert(rows);
+                if (error) throw error;
+              }
               const currentIds = new Set(rows.map(row => row.id));
-              const removedIds = [...cloudProjectIds].filter(id => !currentIds.has(id));
+              const removedIds = [...cloudProjectIdsFor(userId)].filter(id => !currentIds.has(id));
               if (removedIds.length) {
                 const {data:removedRows,error:readError}=await supabaseClient.from("projects").select("id,name,data").eq("user_id",userId).in("id",removedIds);
                 if(readError) throw readError;
@@ -760,11 +775,8 @@ button.addEventListener("click", () => {
                 const {error:deleteError}=await supabaseClient.from("projects").delete().eq("user_id",userId).in("id",removedIds);
                 if(deleteError)throw deleteError;
               }
-              cloudProjectIds = currentIds;
-              // A newer edit may have been cached while this network request was
-              // in flight. Never overwrite that newer recovery copy with this older
-              // snapshot; the dirty loop below will persist the latest state.
-              if (!cloudSaveDirty) writeCloudCache(userId,snapshot);
+              cloudProjectIdsByUser.set(userId, currentIds);
+              if (!saveState.dirty) writeCloudCache(userId,snapshot);
             }
             if (cloudUser?.id === userId) {
               elements.saveLabel.textContent = "Saved to cloud";
@@ -787,11 +799,11 @@ button.addEventListener("click", () => {
               showToast("Cloud save failed: " + saveError);
             }
           } finally {
-            cloudSaveRunning = false;
-            if (cloudSaveDirty && cloudUser?.id === userId) void saveCloudProjects();
+            saveState.running = false;
+            if (saveState.dirty && cloudUser?.id === userId) void saveCloudProjects();
           }
         })();
-        return cloudSaveQueue;
+        return saveState.queue;
       }
 
       function mergePendingWorkspaceEdits(base, working, remote) {
@@ -832,7 +844,8 @@ button.addEventListener("click", () => {
         return merged;
       }
 
-            let cloudLoading = false;
+      let cloudLoadingUserId = "";
+      let cloudLoadGeneration = 0;
 
       async function loadCloudWorkspace(session) {
         if (!session || !session.user) return;
@@ -843,14 +856,21 @@ button.addEventListener("click", () => {
           return;
         }
         if (loadedCloudUserId === userId && cloudReady) return;
-        if (cloudLoading) return;
-        cloudLoading = true;
-        const localWorkspace = state;
+        if (cloudLoadingUserId === userId) return;
+        const previousUserId = cloudUser?.id || "";
+        const mayReuseLocalWorkspace = !previousUserId || previousUserId === userId;
+        const localWorkspace = mayReuseLocalWorkspace ? state : { activeProject: "", projects: {} };
         const cachedWorkspace = readCloudCache(userId);
         const hasCachedProjects = !!cachedWorkspace && Object.keys(cachedWorkspace.projects || {}).length > 0;
-        // An empty/stale cloud cache must never replace a workspace that still has local projects.
-        const recoveryWorkspace = hasCachedProjects ? cachedWorkspace : (Object.keys(localWorkspace.projects || {}).length ? localWorkspace : cachedWorkspace);
-        const baselineWorkspace = JSON.parse(JSON.stringify(recoveryWorkspace || localWorkspace));
+        const hasLocalProjects = Object.keys(localWorkspace.projects || {}).length > 0;
+        const recoveryWorkspace = hasCachedProjects
+          ? cachedWorkspace
+          : (mayReuseLocalWorkspace && hasLocalProjects ? localWorkspace : cachedWorkspace);
+        const initialWorkspace = recoveryWorkspace || { activeProject: "", projects: {} };
+        const baselineWorkspace = JSON.parse(JSON.stringify(initialWorkspace));
+        const generation = ++cloudLoadGeneration;
+        cloudLoadingUserId = userId;
+
         cloudUser = session.user;
         startScheduledSignOut();
         void refreshAdminAccess();
@@ -861,18 +881,18 @@ button.addEventListener("click", () => {
         elements.accountButton.disabled = false;
         elements.profileButton.hidden = false;
         void refreshProfileAvatar();
-        elements.storageCopy.textContent = recoveryWorkspace ? "Restored your workspace from this device while checking for newer cloud changes." : "Loading your cloud workspace…";
-        if (recoveryWorkspace) {
-          state = recoveryWorkspace;
-          cloudProjectIds = new Set(Object.keys(recoveryWorkspace.projects));
-          elements.saveLabel.textContent = "Restored local copy · syncing";
-          elements.saveDot.style.background = "var(--orange)";
-          render();
-        } else {
-          elements.saveLabel.textContent = "Loading cloud projects…";
-        }
+        elements.storageCopy.textContent = recoveryWorkspace
+          ? "Restored your workspace from this device while checking for newer cloud changes."
+          : "Loading your cloud workspace…";
+        state = initialWorkspace;
+        cloudProjectIdsByUser.set(userId, new Set(Object.keys(initialWorkspace.projects || {})));
+        elements.saveLabel.textContent = recoveryWorkspace ? "Restored local copy · syncing" : "Loading cloud projects…";
+        elements.saveDot.style.background = "var(--orange)";
+        render();
+
         try {
           const { data: rows, error: projectError } = await supabaseClient.from("projects").select("id, name, data").order("updated_at", { ascending: false });
+          if (generation !== cloudLoadGeneration || cloudUser?.id !== userId) return;
           if (projectError) throw projectError;
           if (!Array.isArray(rows)) throw new Error("Project data is unavailable.");
           const projects = {};
@@ -884,19 +904,18 @@ button.addEventListener("click", () => {
             projects[row.id] = {name:row.name,files,folders:Array.isArray(row.data.folders)?row.data.folders:[],activeFile:Object.hasOwn(files,row.data.activeFile)?row.data.activeFile:Object.keys(files)[0]||"",openFiles};
           }
           if (!Object.keys(projects).length && rows.length) throw new Error("No usable projects were returned from the cloud.");
-          cloudProjectIds = new Set(rows.map(row => row.id).filter(id => typeof id === "string"));
+          cloudProjectIdsByUser.set(userId, new Set(rows.map(row => row.id).filter(id => typeof id === "string")));
           let remoteWorkspace;
           if (!Object.keys(projects).length) {
             if (hasCachedProjects) {
-              // A successful but empty cloud response must not erase a known-good local recovery copy.
               remoteWorkspace = cachedWorkspace;
-            } else if (Object.keys(localWorkspace.projects).length) {
+            } else if (mayReuseLocalWorkspace && hasLocalProjects) {
               const idMap = Object.fromEntries(Object.keys(localWorkspace.projects).map(id => [id,crypto.randomUUID()]));
               const importedProjects = Object.fromEntries(Object.entries(localWorkspace.projects).map(([id,project]) => {
                 const files = isLegacyStarterFiles(project.files) ? {} : project.files;
                 return [idMap[id],{...project,files,activeFile:Object.hasOwn(files,project.activeFile)?project.activeFile:Object.keys(files)[0]||"",openFiles:(project.openFiles||[]).filter(file=>Object.hasOwn(files,file))}];
               }));
-              remoteWorkspace = {activeProject:idMap[localWorkspace.activeProject]||Object.keys(importedProjects)[0],projects:importedProjects};
+              remoteWorkspace = {activeProject:idMap[localWorkspace.activeProject]||Object.keys(importedProjects)[0]||"",projects:importedProjects};
             } else {
               remoteWorkspace = {activeProject:"",projects:{}};
             }
@@ -905,9 +924,10 @@ button.addEventListener("click", () => {
           }
           const workingWorkspace = state;
           const pendingLocalChanges = JSON.stringify(workingWorkspace) !== JSON.stringify(baselineWorkspace);
-          state = (!rows.length && !hasCachedProjects) ? remoteWorkspace : mergePendingWorkspaceEdits(baselineWorkspace,workingWorkspace,remoteWorkspace);
+          state = (!rows.length && !hasCachedProjects && !mayReuseLocalWorkspace)
+            ? remoteWorkspace
+            : mergePendingWorkspaceEdits(baselineWorkspace,workingWorkspace,remoteWorkspace);
           cloudReady = true;
-          cloudLoading = false;
           elements.accountButton.textContent = "Accounts";
           elements.accountButton.title = `Signed in as ${String(session.user.email||"your account").split("@")[0]}. Click to switch accounts or add another.`;
           elements.accountButton.disabled = false;
@@ -920,22 +940,26 @@ button.addEventListener("click", () => {
           render();
           if (!rows.length || pendingLocalChanges) saveCloudProjects();
         } catch (error) {
-          cloudLoading = false;
+          if (generation !== cloudLoadGeneration || cloudUser?.id !== userId) return;
           console.error("Could not refresh Kodelith projects from the cloud:",error);
           cloudReady = false;
           elements.accountButton.textContent = "Accounts";
           elements.accountButton.disabled = false;
           elements.profileButton.hidden = false;
           elements.storageCopy.textContent = "Showing the saved copy on this device. Reconnect to sync newer changes.";
-          state = recoveryWorkspace || localWorkspace;
+          state = initialWorkspace;
           render();
           elements.saveLabel.textContent = "Offline copy";
           elements.saveDot.style.background = "var(--orange)";
           showToast("Cloud sync is unavailable. Your workspace is still open and changes are cached on this device.");
+        } finally {
+          if (generation === cloudLoadGeneration && cloudLoadingUserId === userId) cloudLoadingUserId = "";
         }
       }
 
       function handleSignedOut() {
+        cloudLoadGeneration += 1;
+        cloudLoadingUserId = "";
         // Preserve this account's recovery copy, but never leave its workspace visible to the next user.
         const previousUserId = cloudUser?.id || "";
         if (previousUserId) {
@@ -953,7 +977,7 @@ button.addEventListener("click", () => {
         if (unreadDot) unreadDot.hidden = true;
         cloudReady = false;
         loadedCloudUserId = "";
-        cloudProjectIds = new Set();
+        // Per-account project ID snapshots remain isolated in cloudProjectIdsByUser.
 
         // Remove transient account-specific UI and preview content immediately.
         for (const id of ["friendsBackdrop","chatBackdrop","friendPreviewBackdrop","profileBackdrop","profileEditBackdrop","settingsBackdrop","accountBackdrop","adminBackdrop","authBackdrop"]) {
@@ -2302,7 +2326,6 @@ async function sendAiMessage(event) {
           if(typeof content!=="string")return tag;
           linkedScripts.push(content);return "";
         });
-        if(!linkedStyles.length&&typeof files["style.css"]==="string")linkedStyles.push(files["style.css"]);
         if(!linkedScripts.length&&typeof files["script.js"]==="string")linkedScripts.push(files["script.js"]);
         const styleTag = linkedStyles.map(css=>"<style>"+css.replace(/<\/style/gi,"<\\/style")+"</style>").join("") + "<style id=\"kodelith-live-css\"></style>";
         // The preview iframe intentionally has an opaque sandbox origin, so native localStorage is unavailable.
@@ -2839,7 +2862,7 @@ async function sendAiMessage(event) {
       async function loadBinItems() {
         const local=readLocalTrash().map(item=>({...item,_local:true}));
         if(!cloudUser || !supabaseClient || !cloudReady) return local;
-        await cloudSaveQueue.catch(()=>{});
+        await (cloudSaveStatesByUser.get(cloudUser.id)?.queue || Promise.resolve()).catch(()=>{});
         const {data,error}=await supabaseClient.from("trash_items").select("id,kind,project_id,project_name,file_name,content,project_data,deleted_at,expires_at").eq("user_id",cloudUser.id).order("deleted_at",{ascending:false});
         if(error) throw error;
         const now=Date.now(), active=(data||[]).filter(item=>new Date(item.expires_at).getTime()>now);
@@ -2888,7 +2911,7 @@ async function sendAiMessage(event) {
           if(cloudUser&&cloudReady){
             const {error}=await supabaseClient.from("projects").upsert({id:restoredId,user_id:cloudUser.id,name:restoredProject.name,data:{files:restoredProject.files,activeFile:restoredProject.activeFile,openFiles:restoredProject.openFiles},updated_at:new Date().toISOString()});
             if(error) throw error;
-            cloudProjectIds.add(restoredId);writeCloudCache(cloudUser.id);
+            cloudProjectIdsFor(cloudUser.id).add(restoredId);writeCloudCache(cloudUser.id);
           } else { localStorage.setItem(STORAGE_KEY,JSON.stringify(state)); }
           await removeTrashRecord(item);elements.editor.dataset.file="";render();scheduleSave();await renderBin();showToast("Restored to your Kodelith workspace.");
         } catch(error) { showToast(error.message||"Could not restore this item."); }
@@ -2956,7 +2979,8 @@ async function sendAiMessage(event) {
           if(error)throw error;
           if(!data.session)throw new Error("The saved session has expired. Sign in to this account again.");
           saveAccountSession(data.session);document.getElementById("accountBackdrop").hidden=true;
-          showToast("Switching to "+String(data.session.user.email||"your account").split("@")[0]+".");
+          await loadCloudWorkspace(data.session);
+          showToast("Switched to "+String(data.session.user.email||"your account").split("@")[0]+".");
         } catch(error) { showToast(error.message||"Could not switch accounts. Please sign in again."); }
       }
       async function addAnotherAccount() {
@@ -5058,7 +5082,6 @@ async function sendAiMessage(event) {
       window.addEventListener("online", () => {
         if (cloudUser && supabaseClient) void startFriendsPresence();
         if (cloudUser && cloudReady) {
-          cloudSaveDirty = true;
           void saveCloudProjects();
         }
       });

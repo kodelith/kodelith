@@ -942,7 +942,8 @@ button.addEventListener("click", () => {
           elements.accountButton.disabled = false;
           elements.profileButton.hidden = false;
           elements.storageCopy.textContent = "Showing the saved copy on this device. Reconnect to sync newer changes.";
-          state = initialWorkspace;
+          // Keep edits made while the cloud request was pending; scheduleSave has
+          // already cached them locally and the editor must not be reset to the baseline.
           render();
           elements.saveLabel.textContent = "Offline copy";
           elements.saveDot.style.background = "var(--orange)";
@@ -1484,17 +1485,18 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
       }
 
       async function deleteFile(file) {
+        const projectId=state.activeProject;
         const project=currentProject();
         if(!project || !Object.hasOwn(project.files,file)) return;
         const ok=await askForConfirmation({title:"Delete this file?",description:`Delete "${file}" from this project?`,note:"This moves the file to Settings → Bin. You can restore it later.",confirmText:"Delete file",destructive:true});
-        if(!ok||!Object.hasOwn(project.files,file))return;
+        if(!ok||state.activeProject!==projectId||state.projects[projectId]!==project||!Object.hasOwn(project.files,file))return;
         if(project.activeFile===file&&elements.editor.dataset.file===file) {
           saveEditorValue();
           window.clearTimeout(saveTimer);
           saveTimer=0;
         }
         const fileContent=String(project.files[file]??"");
-        try { await addTrashItem({kind:"file",project_id:state.activeProject,project_name:project.name,file_name:file,content:fileContent}); }
+        try { await addTrashItem({kind:"file",project_id:projectId,project_name:project.name,file_name:file,content:fileContent}); }
         catch(error) { showToast("The file was not deleted because its Bin backup could not be saved."); return; }
         fileDeletionUndo.push({projectId:state.activeProject,file,content:project.files[file],openFiles:[...project.openFiles],activeFile:project.activeFile});fileDeletionRedo.length=0;
         delete project.files[file];project.openFiles=project.openFiles.filter(x=>x!==file);

@@ -4433,6 +4433,7 @@ async function sendAiMessage(event) {
         root.style.setProperty("--panel-raised", palette.raised);
         root.style.setProperty("--panel-soft", palette.soft);
         root.style.setProperty("--line", palette.line);
+        root.style.setProperty("--line-strong", palette.dark ? "#555b66" : "#c5bddb");
         root.style.setProperty("--muted", palette.muted);
         root.style.setProperty("--text", palette.text);
         root.style.setProperty("--accent", palette.accent);

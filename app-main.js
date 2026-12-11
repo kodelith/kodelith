@@ -1491,11 +1491,14 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
         if(!project || !Object.hasOwn(project.files,file)) return;
         const ok=await askForConfirmation({title:"Delete this file?",description:`Delete "${file}" from this project?`,note:"This moves the file to Settings → Bin. You can restore it later.",confirmText:"Delete file",destructive:true});
         if(!ok||!Object.hasOwn(project.files,file))return;
-        const fileContent=String(project.files[file]??"");
-        if(fileContent.trim().length>0){
-          try { await addTrashItem({kind:"file",project_id:state.activeProject,project_name:project.name,file_name:file,content:fileContent}); }
-          catch(error) { showToast("The file was not deleted because its Bin backup could not be saved."); return; }
+        if(project.activeFile===file&&elements.editor.dataset.file===file) {
+          saveEditorValue();
+          window.clearTimeout(saveTimer);
+          saveTimer=0;
         }
+        const fileContent=String(project.files[file]??"");
+        try { await addTrashItem({kind:"file",project_id:state.activeProject,project_name:project.name,file_name:file,content:fileContent}); }
+        catch(error) { showToast("The file was not deleted because its Bin backup could not be saved."); return; }
         fileDeletionUndo.push({projectId:state.activeProject,file,content:project.files[file],openFiles:[...project.openFiles],activeFile:project.activeFile});fileDeletionRedo.length=0;
         delete project.files[file];project.openFiles=project.openFiles.filter(x=>x!==file);
         if(project.activeFile===file){project.activeFile=project.openFiles.at(-1)||Object.keys(project.files)[0]||"";elements.editor.dataset.file="";}
@@ -2848,13 +2851,32 @@ async function sendAiMessage(event) {
         try { const items=JSON.parse(localStorage.getItem(localTrashKey())||"[]"); return Array.isArray(items)?items.filter(item=>new Date(item.expires_at).getTime()>Date.now()):[]; }
         catch { return []; }
       }
-      function writeLocalTrash(items) { try { localStorage.setItem(localTrashKey(),JSON.stringify(items)); } catch(error) { console.warn("Could not save local Bin:",error); } }
-      async function addTrashItem(item) {
-        const record={...item,deleted_at:new Date().toISOString(),expires_at:new Date(Date.now()+7*86400000).toISOString()};
+      function writeLocalTrash(items) {
+        try { localStorage.setItem(localTrashKey(),JSON.stringify(items)); return true; }
+        catch(error) { console.warn("Could not save local Bin:",error); return false; }
+      }
+      async function addTrashItems(items) {
+        if (!Array.isArray(items) || !items.length) return;
+        const now=Date.now();
+        const records=items.map(item=>({...item,deleted_at:new Date(now).toISOString(),expires_at:new Date(now+7*86400000).toISOString()}));
         if(cloudUser && cloudReady && supabaseClient) {
-          const {error}=await supabaseClient.from("trash_items").insert({user_id:cloudUser.id,kind:record.kind,project_id:String(record.project_id),project_name:record.project_name,file_name:record.file_name||null,content:record.content??null,project_data:record.project_data??null,deleted_at:record.deleted_at,expires_at:record.expires_at});
+          const userId=cloudUser.id;
+          const rows=records.map(record=>({
+            user_id:userId,kind:record.kind,project_id:String(record.project_id),
+            project_name:record.project_name,file_name:record.file_name||null,
+            content:record.content??null,project_data:record.project_data??null,
+            deleted_at:record.deleted_at,expires_at:record.expires_at
+          }));
+          const {error}=await supabaseClient.from("trash_items").insert(rows);
           if(error) throw error;
-        } else { const items=readLocalTrash(); items.unshift({...record,local_id:crypto.randomUUID()}); writeLocalTrash(items); }
+        } else {
+          const existing=readLocalTrash();
+          const next=[...records.map(record=>({...record,local_id:crypto.randomUUID()})),...existing];
+          if(!writeLocalTrash(next)) throw new Error("The local Bin could not be saved. Free some browser storage and try again.");
+        }
+      }
+      async function addTrashItem(item) {
+        return addTrashItems([item]);
       }
       function formatTrashDate(value) {
         const date=new Date(value); return Number.isNaN(date.getTime())?"Unknown":date.toLocaleString();
@@ -2899,7 +2921,7 @@ async function sendAiMessage(event) {
             const data=item.project_data||{};let id=String(item.project_id);
             if(Object.hasOwn(state.projects,id)) id=crypto.randomUUID();
             const files=data.files&&typeof data.files==="object"?data.files:{};
-            state.projects[id]={name:item.project_name,files,activeFile:Object.hasOwn(files,data.activeFile)?data.activeFile:Object.keys(files)[0]||"",openFiles:Array.isArray(data.openFiles)?data.openFiles.filter(file=>Object.hasOwn(files,file)):Object.keys(files)};
+            state.projects[id]={name:item.project_name,files,folders:Array.isArray(data.folders)?data.folders:[],activeFile:Object.hasOwn(files,data.activeFile)?data.activeFile:Object.keys(files)[0]||"",openFiles:Array.isArray(data.openFiles)?data.openFiles.filter(file=>Object.hasOwn(files,file)):Object.keys(files)};
             state.activeProject=id;
           } else {
             const project=state.projects[String(item.project_id)];
@@ -2909,7 +2931,7 @@ async function sendAiMessage(event) {
           }
           const restoredId=state.activeProject,restoredProject=state.projects[restoredId];
           if(cloudUser&&cloudReady){
-            const {error}=await supabaseClient.from("projects").upsert({id:restoredId,user_id:cloudUser.id,name:restoredProject.name,data:{files:restoredProject.files,activeFile:restoredProject.activeFile,openFiles:restoredProject.openFiles},updated_at:new Date().toISOString()});
+            const {error}=await supabaseClient.from("projects").upsert({id:restoredId,user_id:cloudUser.id,name:restoredProject.name,data:{files:restoredProject.files,folders:restoredProject.folders||[],activeFile:restoredProject.activeFile,openFiles:restoredProject.openFiles},updated_at:new Date().toISOString()});
             if(error) throw error;
             cloudProjectIdsFor(cloudUser.id).add(restoredId);writeCloudCache(cloudUser.id);
           } else { localStorage.setItem(STORAGE_KEY,JSON.stringify(state)); }
@@ -3922,10 +3944,22 @@ async function sendAiMessage(event) {
         elements.editor.dataset.file="";render();scheduleSave();buildPreview();return true;
       }
       async function deleteExplorerFolder(folderPath) {
-        const project=currentProject();const files=Object.keys(project.files).filter(f=>f.startsWith(folderPath+"/"));
+        const project=currentProject();if(!project)return;
+        const projectId=state.activeProject;
+        const files=Object.keys(project.files).filter(f=>f.startsWith(folderPath+"/"));
         const ok=await askForConfirmation({title:"Delete folder?",description:"Delete "+folderPath+" and its "+files.length+" file(s)?",note:"Files are moved to Settings → Bin when supported.",confirmText:"Delete folder",destructive:true});
-        if(!ok)return;
-        for(const file of files){try{await addTrashItem({kind:"file",project_id:state.activeProject,project_name:project.name,file_name:file,file_content:project.files[file]});}catch(error){showToast("Folder was not deleted because its Bin backup failed.");return;}}
+        if(!ok||state.activeProject!==projectId||state.projects[projectId]!==project)return;
+        if(files.includes(project.activeFile)&&elements.editor.dataset.file===project.activeFile) {
+          saveEditorValue();
+          window.clearTimeout(saveTimer);
+          saveTimer=0;
+        }
+        try {
+          await addTrashItems(files.map(file=>({kind:"file",project_id:projectId,project_name:project.name,file_name:file,content:String(project.files[file]??"")})));
+        } catch(error) {
+          showToast("Folder was not deleted because all of its Bin backups could not be saved.");
+          return;
+        }
         for(const file of files)delete project.files[file];
         project.openFiles=project.openFiles.filter(f=>!f.startsWith(folderPath+"/"));
         if(project.activeFile.startsWith(folderPath+"/"))project.activeFile=Object.keys(project.files)[0]||"";
@@ -4051,8 +4085,13 @@ async function sendAiMessage(event) {
       async function deleteProject(id) {
         const p=state.projects[id];if(!p)return;
         const ok=await askForConfirmation({title:"Delete project?",description:`Delete "${p.name}" and all its files?`,note:"This moves the project to Settings → Bin. You can restore it later.",confirmText:"Delete project",destructive:true});
-        if(!ok||!state.projects[id])return;
-        try{await addTrashItem({kind:"project",project_id:id,project_name:p.name,project_data:{files:p.files,activeFile:p.activeFile,openFiles:p.openFiles}});}catch(error){showToast("Project was not deleted because its Bin backup could not be saved.");return;}
+        if(!ok||state.projects[id]!==p)return;
+        if(state.activeProject===id&&p.activeFile&&elements.editor.dataset.file===p.activeFile) {
+          saveEditorValue();
+          window.clearTimeout(saveTimer);
+          saveTimer=0;
+        }
+        try{await addTrashItem({kind:"project",project_id:id,project_name:p.name,project_data:{files:p.files,folders:p.folders||[],activeFile:p.activeFile,openFiles:p.openFiles}});}catch(error){showToast("Project was not deleted because its Bin backup could not be saved.");return;}
         delete state.projects[id];if(state.activeProject===id)state.activeProject=Object.keys(state.projects)[0]||"";
         elements.editor.dataset.file="";render();if(cloudUser&&cloudReady)saveCloudProjects();else scheduleSave();if(typeof scheduleOrbitContextSync==="function")scheduleOrbitContextSync();showToast("Project deleted. Find it in Settings → Bin for 7 days.");
       }

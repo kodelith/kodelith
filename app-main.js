@@ -4878,9 +4878,7 @@ async function sendAiMessage(event) {
         const active = isAppFullscreen();
         appFullscreenButton?.setAttribute("aria-pressed", String(active));
         if (appFullscreenButton) {
-          appFullscreenButton.innerHTML = active
-            ? '⤢ <span class="top-action-label">Exit Fullscreen</span>'
-            : '⛶ <span class="top-action-label">App Fullscreen</span>';
+          appFullscreenButton.textContent = active ? "⤢" : "⛶";
           appFullscreenButton.title = active ? "Exit Kodelith fullscreen (Esc)" : "Fullscreen Kodelith app";
           appFullscreenButton.setAttribute("aria-label", appFullscreenButton.title);
         }

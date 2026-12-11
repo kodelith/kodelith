@@ -1526,11 +1526,24 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
       }
 
       async function removeFileTrashAfterUndo(entry) {
-        if(cloudUser&&supabaseClient&&cloudReady) {
-          const {data}=await supabaseClient.from("trash_items").select("id,deleted_at").eq("user_id",cloudUser.id).eq("kind","file").eq("project_id",String(entry.projectId)).eq("file_name",entry.file).order("deleted_at",{ascending:false}).limit(1);
-          if(data&&data[0]) await supabaseClient.from("trash_items").delete().eq("id",data[0].id).eq("user_id",cloudUser.id);
-        } else {
-          const items=readLocalTrash();const index=items.findIndex(item=>item.kind==="file"&&String(item.project_id)===String(entry.projectId)&&item.file_name===entry.file);if(index>=0){items.splice(index,1);writeLocalTrash(items);}
+        try {
+          const userId=cloudUser?.id||"";
+          if(userId&&supabaseClient&&cloudReady) {
+            const {data,error}=await supabaseClient.from("trash_items").select("id,deleted_at").eq("user_id",userId).eq("kind","file").eq("project_id",String(entry.projectId)).eq("file_name",entry.file).order("deleted_at",{ascending:false}).limit(1);
+            if(error)throw error;
+            if(cloudUser?.id!==userId)return;
+            if(data&&data[0]) {
+              const {error:deleteError}=await supabaseClient.from("trash_items").delete().eq("id",data[0].id).eq("user_id",userId);
+              if(deleteError)throw deleteError;
+            }
+          } else {
+            const items=readLocalTrash();
+            const index=items.findIndex(item=>item.kind==="file"&&String(item.project_id)===String(entry.projectId)&&item.file_name===entry.file);
+            if(index>=0){items.splice(index,1);if(!writeLocalTrash(items))throw new Error("Local Bin storage is unavailable.");}
+          }
+        } catch(error) {
+          console.warn("The file was restored, but its Bin entry could not be removed:",error);
+          showToast("File restored. Its Bin entry could not be removed yet.");
         }
       }
       function restoreDeletedFile(entry) {

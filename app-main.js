@@ -2972,9 +2972,22 @@ async function sendAiMessage(event) {
           showToast(error.message||"Couldn't load your accounts.");
         }
       }
+      async function flushWorkspaceBeforeAccountChange(expectedUserId = cloudUser?.id) {
+        if (expectedUserId && cloudUser?.id !== expectedUserId) return;
+        saveEditorValue();
+        window.clearTimeout(saveTimer);
+        saveTimer = 0;
+        const userId = cloudUser?.id || "";
+        saveState();
+        if (userId && cloudReady) {
+          await (cloudSaveStatesByUser.get(userId)?.queue || Promise.resolve()).catch(() => {});
+        }
+      }
+
       async function switchSavedAccount(userId) {
         const account=readSavedAccounts().find(item=>item.user_id===userId);if(!account)return;
         try {
+          if (cloudUser?.id !== userId) await flushWorkspaceBeforeAccountChange();
           const {data,error}=await supabaseClient.auth.setSession({access_token:account.access_token,refresh_token:account.refresh_token});
           if(error)throw error;
           if(!data.session)throw new Error("The saved session has expired. Sign in to this account again.");
@@ -2985,6 +2998,7 @@ async function sendAiMessage(event) {
       }
       async function addAnotherAccount() {
         const {data}=await supabaseClient.auth.getSession();if(data&&data.session)saveAccountSession(data.session);
+        await flushWorkspaceBeforeAccountChange();
         document.getElementById("accountBackdrop").hidden=true;
         // Keep the existing account session alive; signing into the next account replaces only the active browser session.
         openAuth("signin");
@@ -3026,6 +3040,7 @@ async function sendAiMessage(event) {
         try{
           const saved=readScheduledSignOut(userId);
           if(saved){saved.lastRunDate=localDayKey();localStorage.setItem(scheduledSignOutKey(userId),JSON.stringify(saved));}
+          if(isActive && cloudUser?.id === userId) await flushWorkspaceBeforeAccountChange(userId);
           if(isActive){const {error}=await supabaseClient.auth.signOut({scope:"local"});if(error)throw error;}
           localStorage.setItem(ACCOUNT_SESSIONS_KEY,JSON.stringify(readSavedAccounts().filter(item=>item.user_id!==userId)));
           if(isActive)handleSignedOut();
@@ -3072,6 +3087,7 @@ async function sendAiMessage(event) {
         const ok=await askForConfirmation({title:"Sign out of this account?",description:"Your cloud projects remain saved. The saved sign-in will be removed from this device.",confirmText:"Sign out",cancelText:"Stay signed in"});
         if(!ok)return;
         const userId=cloudUser&&cloudUser.id;
+        await flushWorkspaceBeforeAccountChange(userId);
         if(scheduledSignOutTimer)clearTimeout(scheduledSignOutTimer);scheduledSignOutTimer=0;
         document.getElementById("accountBackdrop").hidden=true;
         const {error}=await supabaseClient.auth.signOut({scope:"local"});if(error){showToast("Could not sign out.");return;}
@@ -3716,6 +3732,7 @@ async function sendAiMessage(event) {
           });
           if (error) throw error;
           if (!data || !data.session) throw new Error(data?.error || "Account sign-in failed.");
+          await flushWorkspaceBeforeAccountChange();
           const { error: sessionError } = await supabaseClient.auth.setSession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
           if (sessionError) throw sessionError;
           try { localStorage.removeItem(scheduledSignOutKey(data.session.user.id)); } catch {}

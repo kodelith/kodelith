@@ -585,17 +585,22 @@ button.addEventListener("click", () => {
       let cloudUser = null;
       let cloudReady = false;
       let loadedCloudUserId = "";
-      let cloudProjectIds = new Set();
-      let cloudSaveQueue = Promise.resolve();
-      let cloudSaveRunning = false;
-      let cloudSaveDirty = false;
-      let aiBusy = false;
-
-      function isLegacyStarterFiles(files) {
-        const names = Object.keys(starterFiles);
-        const keys = Object.keys(files || {});
-        return keys.length === names.length && names.every(name => files[name] === starterFiles[name]);
+      const cloudProjectIdsByUser = new Map();
+      const cloudSaveStatesByUser = new Map();
+      function cloudProjectIdsFor(userId) {
+        let ids = cloudProjectIdsByUser.get(userId);
+        if (!ids) { ids = new Set(); cloudProjectIdsByUser.set(userId, ids); }
+        return ids;
       }
+      function cloudSaveStateFor(userId) {
+        let entry = cloudSaveStatesByUser.get(userId);
+        if (!entry) {
+          entry = { dirty: false, running: false, queue: Promise.resolve() };
+          cloudSaveStatesByUser.set(userId, entry);
+        }
+        return entry;
+      }
+      let aiBusy = false;
 
       function makeStarterProject(name) {
         return { name, files: {}, folders: [], activeFile: "", openFiles: [] };
@@ -620,7 +625,6 @@ button.addEventListener("click", () => {
           for (const [id, project] of Object.entries(parsed.projects)) {
             if (!project || typeof project.name !== "string" || !project.files || typeof project.files !== "object") continue;
             let files = Object.fromEntries(Object.entries(project.files).filter(([file, content]) => typeof file === "string" && typeof content === "string"));
-            if (isLegacyStarterFiles(files)) files = {};
             const openFiles = Array.isArray(project.openFiles) ? project.openFiles.filter(file => Object.hasOwn(files,file)) : Object.keys(files);
             const activeFile = Object.hasOwn(files,project.activeFile) ? project.activeFile : Object.keys(files)[0] || "";
             if (activeFile && !openFiles.includes(activeFile)) openFiles.push(activeFile);
@@ -658,7 +662,6 @@ button.addEventListener("click", () => {
             const files = Object.fromEntries(Object.entries(project.files).filter(([file, text]) =>
               typeof file === "string" && typeof text === "string"
             ));
-            if (isLegacyStarterFiles(files)) Object.keys(files).forEach(file => delete files[file]);
             if (project.files && typeof project.files === "object") {
               const openFiles = Array.isArray(project.openFiles)
                 ? project.openFiles.filter(file => typeof file === "string" && Object.hasOwn(files, file))
@@ -729,24 +732,28 @@ button.addEventListener("click", () => {
         const userId = cloudUser && cloudUser.id;
         if (!userId || !supabaseClient || !cloudReady) return;
         writeCloudCache(userId);
-        cloudSaveDirty = true;
-        if (cloudSaveRunning) return cloudSaveQueue;
-        cloudSaveRunning = true;
+        const saveState = cloudSaveStateFor(userId);
+        saveState.dirty = true;
+        if (saveState.running) return saveState.queue;
+        saveState.running = true;
         elements.saveLabel.textContent = "Saving to cloud…";
         elements.saveDot.style.background = "var(--orange)";
-        cloudSaveQueue = (async () => {
+        saveState.queue = (async () => {
           try {
-            while (cloudSaveDirty && cloudUser && cloudUser.id === userId) {
-              cloudSaveDirty = false;
+            while (saveState.dirty && cloudUser && cloudUser.id === userId) {
+              saveState.dirty = false;
               const snapshot = JSON.parse(JSON.stringify(state));
               const rows = Object.entries(snapshot.projects).map(([id, project]) => ({
                 id, user_id: userId, name: project.name,
                 data: { files: project.files, folders: project.folders || [], activeFile: project.activeFile, openFiles: project.openFiles },
                 updated_at: new Date().toISOString()
               }));
-              if (rows.length) { const { error } = await supabaseClient.from("projects").upsert(rows); if (error) throw error; }
+              if (rows.length) {
+                const { error } = await supabaseClient.from("projects").upsert(rows);
+                if (error) throw error;
+              }
               const currentIds = new Set(rows.map(row => row.id));
-              const removedIds = [...cloudProjectIds].filter(id => !currentIds.has(id));
+              const removedIds = [...cloudProjectIdsFor(userId)].filter(id => !currentIds.has(id));
               if (removedIds.length) {
                 const {data:removedRows,error:readError}=await supabaseClient.from("projects").select("id,name,data").eq("user_id",userId).in("id",removedIds);
                 if(readError) throw readError;
@@ -760,11 +767,8 @@ button.addEventListener("click", () => {
                 const {error:deleteError}=await supabaseClient.from("projects").delete().eq("user_id",userId).in("id",removedIds);
                 if(deleteError)throw deleteError;
               }
-              cloudProjectIds = currentIds;
-              // A newer edit may have been cached while this network request was
-              // in flight. Never overwrite that newer recovery copy with this older
-              // snapshot; the dirty loop below will persist the latest state.
-              if (!cloudSaveDirty) writeCloudCache(userId,snapshot);
+              cloudProjectIdsByUser.set(userId, currentIds);
+              if (!saveState.dirty) writeCloudCache(userId,snapshot);
             }
             if (cloudUser?.id === userId) {
               elements.saveLabel.textContent = "Saved to cloud";
@@ -787,11 +791,11 @@ button.addEventListener("click", () => {
               showToast("Cloud save failed: " + saveError);
             }
           } finally {
-            cloudSaveRunning = false;
-            if (cloudSaveDirty && cloudUser?.id === userId) void saveCloudProjects();
+            saveState.running = false;
+            if (saveState.dirty && cloudUser?.id === userId) void saveCloudProjects();
           }
         })();
-        return cloudSaveQueue;
+        return saveState.queue;
       }
 
       function mergePendingWorkspaceEdits(base, working, remote) {
@@ -832,7 +836,8 @@ button.addEventListener("click", () => {
         return merged;
       }
 
-            let cloudLoading = false;
+      let cloudLoadingUserId = "";
+      let cloudLoadGeneration = 0;
 
       async function loadCloudWorkspace(session) {
         if (!session || !session.user) return;
@@ -843,14 +848,45 @@ button.addEventListener("click", () => {
           return;
         }
         if (loadedCloudUserId === userId && cloudReady) return;
-        if (cloudLoading) return;
-        cloudLoading = true;
-        const localWorkspace = state;
+        if (cloudLoadingUserId === userId) return;
+        const previousUserId = cloudUser?.id || "";
+        if(previousUserId && previousUserId !== userId) {
+          fileDeletionUndo.length=0;fileDeletionRedo.length=0;
+          aiChangeUndo.length=0;aiChangeRedo.length=0;
+          stopFriendsPresence();
+          if(chatRefreshTimer){clearInterval(chatRefreshTimer);chatRefreshTimer=null;}
+          if(friendSearchTimer){clearTimeout(friendSearchTimer);friendSearchTimer=null;}
+          chatReturnToFriends=false;activeChatPeer=null;chatLastMessageId="";
+          friendsHubRequestSequence++;
+          friendRequestRows=[];friendProfilesById.clear();friendLatestMessagesById.clear();
+          profileRecord=null;profileViewOwnerId=null;profilePreviewRows=[];
+          activeDeployment=null;
+          document.getElementById("deployBackdrop").hidden=true;
+          acceptedFriendProfilesById=new Map();onlinePresenceById=new Map();onlineFriendProfile=null;
+          adminAccess=false;adminUsersCache=[];
+          document.getElementById("adminActivity").hidden=true;
+          const unreadDot=document.getElementById("friendsUnreadDot");if(unreadDot)unreadDot.hidden=true;
+          for(const id of ["friendsBackdrop","chatBackdrop","friendPreviewBackdrop","profileBackdrop","profileEditBackdrop","settingsBackdrop","adminBackdrop","authBackdrop"]){
+            const layer=document.getElementById(id);if(layer)layer.hidden=true;
+          }
+          const friendFrame=document.getElementById("friendPreviewFrame");if(friendFrame)friendFrame.srcdoc="";
+          document.getElementById("chatMessages").replaceChildren();
+          document.getElementById("chatInput").value="";
+          renderPinnedFriendShortcut();
+        }
+        const mayReuseLocalWorkspace = !previousUserId || previousUserId === userId;
+        const localWorkspace = mayReuseLocalWorkspace ? state : { activeProject: "", projects: {} };
         const cachedWorkspace = readCloudCache(userId);
         const hasCachedProjects = !!cachedWorkspace && Object.keys(cachedWorkspace.projects || {}).length > 0;
-        // An empty/stale cloud cache must never replace a workspace that still has local projects.
-        const recoveryWorkspace = hasCachedProjects ? cachedWorkspace : (Object.keys(localWorkspace.projects || {}).length ? localWorkspace : cachedWorkspace);
-        const baselineWorkspace = JSON.parse(JSON.stringify(recoveryWorkspace || localWorkspace));
+        const hasLocalProjects = Object.keys(localWorkspace.projects || {}).length > 0;
+        const recoveryWorkspace = hasCachedProjects
+          ? cachedWorkspace
+          : (mayReuseLocalWorkspace && hasLocalProjects ? localWorkspace : cachedWorkspace);
+        const initialWorkspace = recoveryWorkspace || { activeProject: "", projects: {} };
+        const baselineWorkspace = JSON.parse(JSON.stringify(initialWorkspace));
+        const generation = ++cloudLoadGeneration;
+        cloudLoadingUserId = userId;
+
         cloudUser = session.user;
         startScheduledSignOut();
         void refreshAdminAccess();
@@ -861,42 +897,40 @@ button.addEventListener("click", () => {
         elements.accountButton.disabled = false;
         elements.profileButton.hidden = false;
         void refreshProfileAvatar();
-        elements.storageCopy.textContent = recoveryWorkspace ? "Restored your workspace from this device while checking for newer cloud changes." : "Loading your cloud workspace…";
-        if (recoveryWorkspace) {
-          state = recoveryWorkspace;
-          cloudProjectIds = new Set(Object.keys(recoveryWorkspace.projects));
-          elements.saveLabel.textContent = "Restored local copy · syncing";
-          elements.saveDot.style.background = "var(--orange)";
-          render();
-        } else {
-          elements.saveLabel.textContent = "Loading cloud projects…";
-        }
+        elements.storageCopy.textContent = recoveryWorkspace
+          ? "Restored your workspace from this device while checking for newer cloud changes."
+          : "Loading your cloud workspace…";
+        state = initialWorkspace;
+        cloudProjectIdsByUser.set(userId, new Set(Object.keys(initialWorkspace.projects || {})));
+        elements.saveLabel.textContent = recoveryWorkspace ? "Restored local copy · syncing" : "Loading cloud projects…";
+        elements.saveDot.style.background = "var(--orange)";
+        render();
+
         try {
           const { data: rows, error: projectError } = await supabaseClient.from("projects").select("id, name, data").order("updated_at", { ascending: false });
+          if (generation !== cloudLoadGeneration || cloudUser?.id !== userId) return;
           if (projectError) throw projectError;
           if (!Array.isArray(rows)) throw new Error("Project data is unavailable.");
           const projects = {};
           for (const row of rows) {
             if (!row || typeof row.id !== "string" || typeof row.name !== "string" || !row.data || typeof row.data !== "object") continue;
             let files = Object.fromEntries(Object.entries(row.data.files || {}).filter(([file, content]) => typeof file === "string" && typeof content === "string"));
-            if (isLegacyStarterFiles(files)) files = {};
             const openFiles = Array.isArray(row.data.openFiles) ? row.data.openFiles.filter(file => typeof file === "string" && Object.hasOwn(files, file)) : Object.keys(files);
             projects[row.id] = {name:row.name,files,folders:Array.isArray(row.data.folders)?row.data.folders:[],activeFile:Object.hasOwn(files,row.data.activeFile)?row.data.activeFile:Object.keys(files)[0]||"",openFiles};
           }
           if (!Object.keys(projects).length && rows.length) throw new Error("No usable projects were returned from the cloud.");
-          cloudProjectIds = new Set(rows.map(row => row.id).filter(id => typeof id === "string"));
+          cloudProjectIdsByUser.set(userId, new Set(rows.map(row => row.id).filter(id => typeof id === "string")));
           let remoteWorkspace;
           if (!Object.keys(projects).length) {
             if (hasCachedProjects) {
-              // A successful but empty cloud response must not erase a known-good local recovery copy.
               remoteWorkspace = cachedWorkspace;
-            } else if (Object.keys(localWorkspace.projects).length) {
+            } else if (mayReuseLocalWorkspace && hasLocalProjects) {
               const idMap = Object.fromEntries(Object.keys(localWorkspace.projects).map(id => [id,crypto.randomUUID()]));
               const importedProjects = Object.fromEntries(Object.entries(localWorkspace.projects).map(([id,project]) => {
-                const files = isLegacyStarterFiles(project.files) ? {} : project.files;
+                const files = project.files;
                 return [idMap[id],{...project,files,activeFile:Object.hasOwn(files,project.activeFile)?project.activeFile:Object.keys(files)[0]||"",openFiles:(project.openFiles||[]).filter(file=>Object.hasOwn(files,file))}];
               }));
-              remoteWorkspace = {activeProject:idMap[localWorkspace.activeProject]||Object.keys(importedProjects)[0],projects:importedProjects};
+              remoteWorkspace = {activeProject:idMap[localWorkspace.activeProject]||Object.keys(importedProjects)[0]||"",projects:importedProjects};
             } else {
               remoteWorkspace = {activeProject:"",projects:{}};
             }
@@ -905,9 +939,10 @@ button.addEventListener("click", () => {
           }
           const workingWorkspace = state;
           const pendingLocalChanges = JSON.stringify(workingWorkspace) !== JSON.stringify(baselineWorkspace);
-          state = (!rows.length && !hasCachedProjects) ? remoteWorkspace : mergePendingWorkspaceEdits(baselineWorkspace,workingWorkspace,remoteWorkspace);
+          state = (!rows.length && !hasCachedProjects && !mayReuseLocalWorkspace)
+            ? remoteWorkspace
+            : mergePendingWorkspaceEdits(baselineWorkspace,workingWorkspace,remoteWorkspace);
           cloudReady = true;
-          cloudLoading = false;
           elements.accountButton.textContent = "Accounts";
           elements.accountButton.title = `Signed in as ${String(session.user.email||"your account").split("@")[0]}. Click to switch accounts or add another.`;
           elements.accountButton.disabled = false;
@@ -920,22 +955,29 @@ button.addEventListener("click", () => {
           render();
           if (!rows.length || pendingLocalChanges) saveCloudProjects();
         } catch (error) {
-          cloudLoading = false;
+          if (generation !== cloudLoadGeneration || cloudUser?.id !== userId) return;
           console.error("Could not refresh Kodelith projects from the cloud:",error);
           cloudReady = false;
           elements.accountButton.textContent = "Accounts";
           elements.accountButton.disabled = false;
           elements.profileButton.hidden = false;
           elements.storageCopy.textContent = "Showing the saved copy on this device. Reconnect to sync newer changes.";
-          state = recoveryWorkspace || localWorkspace;
+          // Keep edits made while the cloud request was pending; scheduleSave has
+          // already cached them locally and the editor must not be reset to the baseline.
           render();
           elements.saveLabel.textContent = "Offline copy";
           elements.saveDot.style.background = "var(--orange)";
           showToast("Cloud sync is unavailable. Your workspace is still open and changes are cached on this device.");
+        } finally {
+          if (generation === cloudLoadGeneration && cloudLoadingUserId === userId) cloudLoadingUserId = "";
         }
       }
 
       function handleSignedOut() {
+        cloudLoadGeneration += 1;
+        cloudLoadingUserId = "";
+        fileDeletionUndo.length=0;fileDeletionRedo.length=0;
+        aiChangeUndo.length=0;aiChangeRedo.length=0;
         // Preserve this account's recovery copy, but never leave its workspace visible to the next user.
         const previousUserId = cloudUser?.id || "";
         if (previousUserId) {
@@ -947,13 +989,14 @@ button.addEventListener("click", () => {
         if (chatRefreshTimer) { clearInterval(chatRefreshTimer); chatRefreshTimer = null; }
         chatReturnToFriends = false;
         activeChatPeer = null;
+        friendsHubRequestSequence++;
         friendRequestRows = [];
         cloudUser = null;
         const unreadDot = document.getElementById("friendsUnreadDot");
         if (unreadDot) unreadDot.hidden = true;
         cloudReady = false;
         loadedCloudUserId = "";
-        cloudProjectIds = new Set();
+        // Per-account project ID snapshots remain isolated in cloudProjectIdsByUser.
 
         // Remove transient account-specific UI and preview content immediately.
         for (const id of ["friendsBackdrop","chatBackdrop","friendPreviewBackdrop","profileBackdrop","profileEditBackdrop","settingsBackdrop","accountBackdrop","adminBackdrop","authBackdrop"]) {
@@ -1463,15 +1506,19 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
       }
 
       async function deleteFile(file) {
+        const projectId=state.activeProject;
         const project=currentProject();
         if(!project || !Object.hasOwn(project.files,file)) return;
         const ok=await askForConfirmation({title:"Delete this file?",description:`Delete "${file}" from this project?`,note:"This moves the file to Settings → Bin. You can restore it later.",confirmText:"Delete file",destructive:true});
-        if(!ok||!Object.hasOwn(project.files,file))return;
-        const fileContent=String(project.files[file]??"");
-        if(fileContent.trim().length>0){
-          try { await addTrashItem({kind:"file",project_id:state.activeProject,project_name:project.name,file_name:file,content:fileContent}); }
-          catch(error) { showToast("The file was not deleted because its Bin backup could not be saved."); return; }
+        if(!ok||state.activeProject!==projectId||state.projects[projectId]!==project||!Object.hasOwn(project.files,file))return;
+        if(project.activeFile===file&&elements.editor.dataset.file===file) {
+          saveEditorValue();
+          window.clearTimeout(saveTimer);
+          saveTimer=0;
         }
+        const fileContent=String(project.files[file]??"");
+        try { await addTrashItem({kind:"file",project_id:projectId,project_name:project.name,file_name:file,content:fileContent}); }
+        catch(error) { showToast("The file was not deleted because its Bin backup could not be saved."); return; }
         fileDeletionUndo.push({projectId:state.activeProject,file,content:project.files[file],openFiles:[...project.openFiles],activeFile:project.activeFile});fileDeletionRedo.length=0;
         delete project.files[file];project.openFiles=project.openFiles.filter(x=>x!==file);
         if(project.activeFile===file){project.activeFile=project.openFiles.at(-1)||Object.keys(project.files)[0]||"";elements.editor.dataset.file="";}
@@ -1479,18 +1526,41 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
       }
 
       async function removeFileTrashAfterUndo(entry) {
-        if(cloudUser&&supabaseClient&&cloudReady) {
-          const {data}=await supabaseClient.from("trash_items").select("id,deleted_at").eq("user_id",cloudUser.id).eq("kind","file").eq("project_id",String(entry.projectId)).eq("file_name",entry.file).order("deleted_at",{ascending:false}).limit(1);
-          if(data&&data[0]) await supabaseClient.from("trash_items").delete().eq("id",data[0].id).eq("user_id",cloudUser.id);
-        } else {
-          const items=readLocalTrash();const index=items.findIndex(item=>item.kind==="file"&&String(item.project_id)===String(entry.projectId)&&item.file_name===entry.file);if(index>=0){items.splice(index,1);writeLocalTrash(items);}
+        try {
+          const userId=cloudUser?.id||"";
+          if(userId&&supabaseClient&&cloudReady) {
+            const {data,error}=await supabaseClient.from("trash_items").select("id,deleted_at").eq("user_id",userId).eq("kind","file").eq("project_id",String(entry.projectId)).eq("file_name",entry.file).order("deleted_at",{ascending:false}).limit(1);
+            if(error)throw error;
+            if(cloudUser?.id!==userId)return;
+            if(data&&data[0]) {
+              const {error:deleteError}=await supabaseClient.from("trash_items").delete().eq("id",data[0].id).eq("user_id",userId);
+              if(deleteError)throw deleteError;
+            }
+          } else {
+            const items=readLocalTrash();
+            const index=items.findIndex(item=>item.kind==="file"&&String(item.project_id)===String(entry.projectId)&&item.file_name===entry.file);
+            if(index>=0){items.splice(index,1);if(!writeLocalTrash(items))throw new Error("Local Bin storage is unavailable.");}
+          }
+        } catch(error) {
+          console.warn("The file was restored, but its Bin entry could not be removed:",error);
+          showToast("File restored. Its Bin entry could not be removed yet.");
         }
       }
       function restoreDeletedFile(entry) {
+        const p=state.projects[entry.projectId];
+        if(!p||Object.hasOwn(p.files,entry.file))return false;
+        if(state.activeProject===entry.projectId&&p.activeFile&&elements.editor.dataset.file===p.activeFile) {
+          saveEditorValue();
+          window.clearTimeout(saveTimer);
+          saveTimer=0;
+        }
+        p.files[entry.file]=String(entry.content??"");
+        p.openFiles=[...(entry.openFiles||[])].filter(f=>Object.hasOwn(p.files,f));
+        if(!p.openFiles.includes(entry.file))p.openFiles.push(entry.file);
+        p.activeFile=entry.file;
+        if(state.activeProject===entry.projectId)elements.editor.dataset.file="";
         void removeFileTrashAfterUndo(entry);
-        const p=state.projects[entry.projectId];if(!p||Object.hasOwn(p.files,entry.file))return false;
-        p.files[entry.file]=entry.content;p.openFiles=[...entry.openFiles].filter(f=>Object.hasOwn(p.files,f));if(!p.openFiles.includes(entry.file))p.openFiles.push(entry.file);
-        p.activeFile=entry.file;if(state.activeProject===entry.projectId)elements.editor.dataset.file="";render();scheduleSave();return true;
+        render();scheduleSave();return true;
       }
       function undoOrbit() {
         const entry=fileDeletionUndo.pop();if(entry){if(restoreDeletedFile(entry)){fileDeletionRedo.push(entry);showToast("File restored.");}return;}
@@ -1498,6 +1568,7 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
         if(change){
           const project=state.projects[change.projectId];
           if(!project){aiChangeUndo.push(change);showToast("The project for this AI change no longer exists.");return;}
+          if(state.activeProject===change.projectId)saveEditorValue();
           const conflict=Object.entries(change.after).some(([file,value]) => Object.hasOwn(project.files,file) ? project.files[file]!==value : value!==null);
           if(conflict){aiChangeUndo.push(change);showToast("Undo paused: an AI-edited file changed again. Review it before undoing.");return;}
           for(const [file,value] of Object.entries(change.before)){if(value===null){delete project.files[file];project.openFiles=project.openFiles.filter(item=>item!==file);}else project.files[file]=value;}
@@ -1508,12 +1579,43 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
         }
         if(codeMirror)codeMirror.undo();else document.execCommand("undo");
       }
-      function redoOrbit() {
-        const entry=fileDeletionRedo.pop();if(entry){const p=state.projects[entry.projectId];if(p&&!Object.hasOwn(p.files,entry.file)){delete p.files[entry.file];p.openFiles=p.openFiles.filter(f=>f!==entry.file);if(p.activeFile===entry.file)p.activeFile=Object.keys(p.files)[0];if(state.activeProject===entry.projectId)elements.editor.dataset.file="";fileDeletionUndo.push(entry);render();scheduleSave();showToast("File deletion redone.");}return;}
+      async function redoOrbit() {
+        const entry=fileDeletionRedo.pop();
+        if(entry) {
+          const project=state.projects[entry.projectId];
+          if(!project||!Object.hasOwn(project.files,entry.file)) {
+            fileDeletionRedo.push(entry);
+            showToast("Redo paused: the file is no longer available in this project.");
+            return;
+          }
+          if(state.activeProject===entry.projectId&&project.activeFile===entry.file&&elements.editor.dataset.file===entry.file) {
+            saveEditorValue();
+            window.clearTimeout(saveTimer);
+            saveTimer=0;
+          }
+          const currentContent=String(project.files[entry.file]??"");
+          const redoEntry={...entry,content:currentContent,openFiles:[...(project.openFiles||[])],activeFile:project.activeFile};
+          try {
+            await addTrashItem({kind:"file",project_id:entry.projectId,project_name:project.name,file_name:entry.file,content:currentContent});
+          } catch(error) {
+            fileDeletionRedo.push(entry);
+            showToast("Redo could not continue because the Bin backup failed.");
+            return;
+          }
+          delete project.files[entry.file];
+          project.openFiles=(project.openFiles||[]).filter(file=>file!==entry.file);
+          if(project.activeFile===entry.file)project.activeFile=project.openFiles.at(-1)||Object.keys(project.files)[0]||"";
+          fileDeletionUndo.push(redoEntry);
+          if(state.activeProject===entry.projectId)elements.editor.dataset.file="";
+          render();scheduleSave();
+          showToast("File deletion redone.");
+          return;
+        }
         const change=aiChangeRedo.pop();
         if(change){
           const project=state.projects[change.projectId];
           if(!project){aiChangeRedo.push(change);showToast("The project for this AI change no longer exists.");return;}
+          if(state.activeProject===change.projectId)saveEditorValue();
           const conflict=Object.entries(change.before).some(([file,value]) => value===null ? Object.hasOwn(project.files,file) : project.files[file]!==value);
           if(conflict){aiChangeRedo.push(change);showToast("Redo paused: an affected file changed again.");return;}
           for(const [file,value] of Object.entries(change.after)){project.files[file]=value;if(!project.openFiles.includes(file))project.openFiles.push(file);}
@@ -2197,7 +2299,8 @@ async function sendAiMessage(event) {
       window.addEventListener("message",event=>{
         if(event.source!==elements.preview.contentWindow)return;
         const data=event.data;
-        if(data&&data.type==="orbit-preview-scroll"){
+        if(!data||data.projectId!==String(state.activeProject||"default"))return;
+        if(data.type==="orbit-preview-scroll"){
           previewSavedScroll={x:Number(data.x)||0,y:Number(data.y)||0};
         }
       });
@@ -2205,7 +2308,7 @@ async function sendAiMessage(event) {
         if(markup===lastPreviewMarkup){
           if(anchor && elements.preview.contentWindow){
             try{
-              elements.preview.contentWindow.postMessage({type:"kodelith-preview-anchor",anchor},"*");
+              elements.preview.contentWindow.postMessage({type:"kodelith-preview-anchor",projectId:String(state.activeProject||"default"),anchor},"*");
             }catch(_){}
           }
           return;
@@ -2214,14 +2317,15 @@ async function sendAiMessage(event) {
         const hadPreview=frame.dataset.kodelithPreviewReady==="true";
         lastPreviewMarkup=markup;
         if(hadPreview && !forceReload && frame.contentWindow){
-          try{frame.contentWindow.postMessage({type:"kodelith-preview-update",markup,anchor},"*");return;}catch(_){}
+          try{frame.contentWindow.postMessage({type:"kodelith-preview-update",projectId:String(state.activeProject||"default"),markup,anchor},"*");return;}catch(_){}
         }
         frame.addEventListener("load",()=>{
           frame.dataset.kodelithPreviewReady="true";
           const restore=()=>{
             try{
-              frame.contentWindow.postMessage({type:"orbit-preview-restore-scroll",x:previewSavedScroll.x,y:previewSavedScroll.y},"*");
-              if(anchor)frame.contentWindow.postMessage({type:"kodelith-preview-anchor",anchor},"*");
+              const projectId=String(state.activeProject||"default");
+              frame.contentWindow.postMessage({type:"orbit-preview-restore-scroll",projectId,x:previewSavedScroll.x,y:previewSavedScroll.y},"*");
+              if(anchor)frame.contentWindow.postMessage({type:"kodelith-preview-anchor",projectId,anchor},"*");
             }catch(_){}
           };
           requestAnimationFrame(()=>requestAnimationFrame(restore));
@@ -2302,7 +2406,6 @@ async function sendAiMessage(event) {
           if(typeof content!=="string")return tag;
           linkedScripts.push(content);return "";
         });
-        if(!linkedStyles.length&&typeof files["style.css"]==="string")linkedStyles.push(files["style.css"]);
         if(!linkedScripts.length&&typeof files["script.js"]==="string")linkedScripts.push(files["script.js"]);
         const styleTag = linkedStyles.map(css=>"<style>"+css.replace(/<\/style/gi,"<\\/style")+"</style>").join("") + "<style id=\"kodelith-live-css\"></style>";
         // The preview iframe intentionally has an opaque sandbox origin, so native localStorage is unavailable.
@@ -2317,14 +2420,14 @@ async function sendAiMessage(event) {
         const storageBridgeCode = "(function(initial,projectId){var data=initial&&typeof initial==='object'&&!Array.isArray(initial)?initial:{};function sync(){try{parent.postMessage({type:'kodelith-preview-storage',projectId:projectId,store:data},'*');}catch(e){}}var api={getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(data,k)?String(data[k]):null;},setItem:function(k,v){data[String(k)]=String(v);sync();},removeItem:function(k){delete data[String(k)];sync();},clear:function(){data={};sync();},key:function(i){var keys=Object.keys(data);return keys[i]===undefined?null:keys[i];}};Object.defineProperty(api,'length',{get:function(){return Object.keys(data).length;}});try{Object.defineProperty(window,'localStorage',{configurable:true,enumerable:true,value:api});}catch(e){try{window.localStorage=api;}catch(ignore){}}})(" + JSON.stringify(previewStorageData).replace(/</g,"\\u003c") + "," + JSON.stringify(previewProjectId) + ");";
         const storageBridgeTag = "<script>" + storageBridgeCode + "\n<" + "/script>";
         const scriptTag = linkedScripts.map(js=>"<script>"+js.replace(/<\/script/gi,"<"+"\\/script")+"\n<"+"/script>").join("");
-        const consoleCode = "(function(){['log','info','warn','error'].forEach(function(level){var original=console[level];console[level]=function(){var text=Array.prototype.map.call(arguments,function(value){try{return typeof value==='string'?value:JSON.stringify(value)}catch(e){return String(value)}}).join(' ').slice(0,1800);parent.postMessage({type:'orbit-preview-console',level:level,text:text},'*');return original.apply(console,arguments);};});window.addEventListener('error',function(e){parent.postMessage({type:'orbit-preview-console',level:'error',text:String(e.message||'Preview error')},'*');});window.addEventListener('unhandledrejection',function(e){parent.postMessage({type:'orbit-preview-console',level:'error',text:'Unhandled promise: '+String(e.reason)},'*');});})();";
+        const consoleCode = "(function(){var projectId=" + JSON.stringify(previewProjectId) + ";['log','info','warn','error'].forEach(function(level){var original=console[level];console[level]=function(){var text=Array.prototype.map.call(arguments,function(value){try{return typeof value==='string'?value:JSON.stringify(value)}catch(e){return String(value)}}).join(' ').slice(0,1800);parent.postMessage({type:'orbit-preview-console',projectId:projectId,level:level,text:text},'*');return original.apply(console,arguments);};});window.addEventListener('error',function(e){parent.postMessage({type:'orbit-preview-console',projectId:projectId,level:'error',text:String(e.message||'Preview error')},'*');});window.addEventListener('unhandledrejection',function(e){parent.postMessage({type:'orbit-preview-console',projectId:projectId,level:'error',text:'Unhandled promise: '+String(e.reason)},'*');});})();";
         const consoleTag = "<script>" + consoleCode + "\n<" + "/script>";
         if (/<\/head\s*>/i.test(html)) html = html.replace(/<\/head\s*>/i, styleTag + storageBridgeTag + consoleTag + "</head>");
         else html = styleTag + storageBridgeTag + consoleTag + html;
-        const navCode = "(function(){function resolve(raw){if(!raw||raw.charAt(0)==='#')return null;if(raw.indexOf('//')===0||/^[a-z][a-z0-9+.-]*:/i.test(raw))return null;var clean=raw.split('#')[0].split('?')[0];if(!clean)return null;var base=" + JSON.stringify(fileName) + ".split('/');base.pop();var parts=(clean.charAt(0)==='/'?clean.slice(1):base.join('/')+(base.length?'/':'')+clean).split('/');var out=[];for(var i=0;i<parts.length;i++){var p=decodeURIComponent(parts[i]);if(!p||p==='.')continue;if(p==='..'){if(!out.length)return null;out.pop();}else out.push(p);}return out.join('/');}document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a||a.hasAttribute('download'))return;var href=a.getAttribute('href').trim();if(!href)return;if(href.charAt(0)==='#'){var id=href.slice(1);if(id){var target=document.getElementById(id);if(!target){var named=document.getElementsByName(id);target=named&&named.length?named[0]:null;}if(target){e.preventDefault();target.scrollIntoView();}}return;}if(/^(?:https?:)?\\/\\//i.test(href)||/^(?:mailto:|tel:)/i.test(href)){a.target='_blank';a.rel='noopener noreferrer';return;}if(a.target==='_blank')return;var file=resolve(href),hash='';var hashIndex=href.indexOf('#');if(hashIndex>=0)hash=href.slice(hashIndex);if(!file)return;e.preventDefault();parent.postMessage({type:'orbit-preview-navigate',file:file,hash:hash},'*');});})();";
+        const navCode = "(function(){var projectId=" + JSON.stringify(previewProjectId) + ";function resolve(raw){if(!raw||raw.charAt(0)==='#')return null;if(raw.indexOf('//')===0||/^[a-z][a-z0-9+.-]*:/i.test(raw))return null;var clean=raw.split('#')[0].split('?')[0];if(!clean)return null;var base=" + JSON.stringify(fileName) + ".split('/');base.pop();var parts=(clean.charAt(0)==='/'?clean.slice(1):base.join('/')+(base.length?'/':'')+clean).split('/');var out=[];for(var i=0;i<parts.length;i++){var p=decodeURIComponent(parts[i]);if(!p||p==='.')continue;if(p==='..'){if(!out.length)return null;out.pop();}else out.push(p);}return out.join('/');}document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a||a.hasAttribute('download'))return;var href=a.getAttribute('href').trim();if(!href)return;if(href.charAt(0)==='#'){var id=href.slice(1);if(id){var target=document.getElementById(id);if(!target){var named=document.getElementsByName(id);target=named&&named.length?named[0]:null;}if(target){e.preventDefault();target.scrollIntoView();}}return;}if(/^(?:https?:)?\\/\\//i.test(href)||/^(?:mailto:|tel:)/i.test(href)){a.target='_blank';a.rel='noopener noreferrer';return;}if(a.target==='_blank')return;var file=resolve(href),hash='';var hashIndex=href.indexOf('#');if(hashIndex>=0)hash=href.slice(hashIndex);if(!file)return;e.preventDefault();parent.postMessage({type:'orbit-preview-navigate',projectId:projectId,file:file,hash:hash},'*');});})();";
         const navigationTag = "<script>" + navCode + "\n<" + "/script>";
-        const scrollCode = "(function(){var scheduled=false;function report(){parent.postMessage({type:'orbit-preview-scroll',x:window.scrollX,y:window.scrollY},'*');}window.addEventListener('scroll',function(){if(scheduled)return;scheduled=true;requestAnimationFrame(function(){scheduled=false;report();});},{passive:true});window.addEventListener('message',function(e){var d=e.data;if(d&&d.type==='orbit-preview-restore-scroll'){window.scrollTo(Number(d.x)||0,Number(d.y)||0);requestAnimationFrame(report);}});})();";
-        const liveCode = "(function(){\nfunction compatible(a,b){return !!a&&!!b&&a.nodeType===b.nodeType&&(a.nodeType!==1||(a.tagName===b.tagName&&(!a.id||!b.id||a.id===b.id)));}\nfunction sameImage(a,b){return a&&b&&a.tagName==='IMG'&&b.tagName==='IMG'&&a.getAttribute('src')===b.getAttribute('src')&&a.getAttribute('srcset')===b.getAttribute('srcset')&&a.getAttribute('sizes')===b.getAttribute('sizes');}\nfunction cloneLive(n){if(n.nodeType===3)return document.createTextNode(n.nodeValue||'');if(n.nodeType===8)return document.createComment(n.nodeValue||'');if(n.nodeType!==1)return document.createTextNode('');var x=document.createElementNS(n.namespaceURI||'http://www.w3.org/1999/xhtml',n.tagName);Array.prototype.forEach.call(n.attributes,function(a){x.setAttribute(a.name,a.value);});Array.prototype.forEach.call(n.childNodes,function(ch){x.appendChild(cloneLive(ch));});return x;}\nfunction attrs(a,b){Array.prototype.slice.call(a.attributes).forEach(function(x){if(!b.hasAttribute(x.name))a.removeAttribute(x.name);});Array.prototype.forEach.call(b.attributes,function(x){if(a.getAttribute(x.name)!==x.value)a.setAttribute(x.name,x.value);});}\nfunction patch(a,b){if(a.nodeType===3||a.nodeType===8){if(a.nodeValue!==b.nodeValue)a.nodeValue=b.nodeValue;return a;}if(a.nodeType!==1||b.nodeType!==1)return a;if(a.tagName==='SCRIPT'){if(a.textContent===b.textContent&&a.getAttribute('src')===b.getAttribute('src')){attrs(a,b);return a;}return cloneLive(b);}attrs(a,b);children(a,b);return a;}\nfunction children(a,b){var fresh=Array.prototype.slice.call(b.childNodes);for(var i=0;i<fresh.length;i++){var n=fresh[i],old=a.childNodes[i]||null;if(old&&!compatible(old,n)){var found=null;for(var j=i+1;j<a.childNodes.length;j++){var candidate=a.childNodes[j];if(compatible(candidate,n)&&(n.nodeType!==1||(n.id&&candidate.id===n.id)||sameImage(candidate,n))){found=candidate;break;}}if(found){a.insertBefore(found,old);old=found;}}if(old&&compatible(old,n)){var updated=patch(old,n);if(updated!==old)a.replaceChild(updated,old);}else a.insertBefore(cloneLive(n),old);}while(a.childNodes.length>fresh.length)a.removeChild(a.lastChild);}\nfunction updateMarkup(markup){var parsed=new DOMParser().parseFromString(markup,'text/html');if(parsed.documentElement&&document.documentElement)patch(document.documentElement,parsed.documentElement);}\nwindow.addEventListener('message',function(e){var d=e.data;if(!d)return;if(d.type==='kodelith-preview-update'&&typeof d.markup==='string'){updateMarkup(d.markup);if(d.anchor){var id=decodeURIComponent(String(d.anchor).replace(/^#/,''));var target=id&&document.getElementById(id);if(target)target.scrollIntoView();}return;}if(d.type==='kodelith-preview-anchor'&&d.anchor){var id2=decodeURIComponent(String(d.anchor).replace(/^#/,''));var el=id2&&document.getElementById(id2);if(el)el.scrollIntoView();return;}if(d.type!=='kodelith-live-update')return;if(d.kind==='css'){var style=document.getElementById('kodelith-live-css');if(style)style.textContent=String(d.content||'');}else if(d.kind==='js'){var old=document.getElementById('kodelith-live-js');if(old)old.remove();var script=document.createElement('script');script.id='kodelith-live-js';script.text=String(d.content||'');document.body.appendChild(script);if(document.readyState!=='loading')document.dispatchEvent(new Event('DOMContentLoaded',{bubbles:true}));}});\n})();";
+        const scrollCode = "(function(){var projectId=" + JSON.stringify(previewProjectId) + ";var scheduled=false;function report(){parent.postMessage({type:'orbit-preview-scroll',projectId:projectId,x:window.scrollX,y:window.scrollY},'*');}window.addEventListener('scroll',function(){if(scheduled)return;scheduled=true;requestAnimationFrame(function(){scheduled=false;report();});},{passive:true});window.addEventListener('message',function(e){var d=e.data;if(d&&d.type==='orbit-preview-restore-scroll'&&d.projectId===projectId){window.scrollTo(Number(d.x)||0,Number(d.y)||0);requestAnimationFrame(report);}});})();";
+        const liveCode = "(function(){var projectId=" + JSON.stringify(previewProjectId) + ";\nfunction compatible(a,b){return !!a&&!!b&&a.nodeType===b.nodeType&&(a.nodeType!==1||(a.tagName===b.tagName&&(!a.id||!b.id||a.id===b.id)));}\nfunction sameImage(a,b){return a&&b&&a.tagName==='IMG'&&b.tagName==='IMG'&&a.getAttribute('src')===b.getAttribute('src')&&a.getAttribute('srcset')===b.getAttribute('srcset')&&a.getAttribute('sizes')===b.getAttribute('sizes');}\nfunction cloneLive(n){if(n.nodeType===3)return document.createTextNode(n.nodeValue||'');if(n.nodeType===8)return document.createComment(n.nodeValue||'');if(n.nodeType!==1)return document.createTextNode('');var x=document.createElementNS(n.namespaceURI||'http://www.w3.org/1999/xhtml',n.tagName);Array.prototype.forEach.call(n.attributes,function(a){x.setAttribute(a.name,a.value);});Array.prototype.forEach.call(n.childNodes,function(ch){x.appendChild(cloneLive(ch));});return x;}\nfunction attrs(a,b){Array.prototype.slice.call(a.attributes).forEach(function(x){if(!b.hasAttribute(x.name))a.removeAttribute(x.name);});Array.prototype.forEach.call(b.attributes,function(x){if(a.getAttribute(x.name)!==x.value)a.setAttribute(x.name,x.value);});}\nfunction patch(a,b){if(a.nodeType===3||a.nodeType===8){if(a.nodeValue!==b.nodeValue)a.nodeValue=b.nodeValue;return a;}if(a.nodeType!==1||b.nodeType!==1)return a;if(a.tagName==='SCRIPT'){if(a.textContent===b.textContent&&a.getAttribute('src')===b.getAttribute('src')){attrs(a,b);return a;}return cloneLive(b);}attrs(a,b);children(a,b);return a;}\nfunction children(a,b){var fresh=Array.prototype.slice.call(b.childNodes);for(var i=0;i<fresh.length;i++){var n=fresh[i],old=a.childNodes[i]||null;if(old&&!compatible(old,n)){var found=null;for(var j=i+1;j<a.childNodes.length;j++){var candidate=a.childNodes[j];if(compatible(candidate,n)&&(n.nodeType!==1||(n.id&&candidate.id===n.id)||sameImage(candidate,n))){found=candidate;break;}}if(found){a.insertBefore(found,old);old=found;}}if(old&&compatible(old,n)){var updated=patch(old,n);if(updated!==old)a.replaceChild(updated,old);}else a.insertBefore(cloneLive(n),old);}while(a.childNodes.length>fresh.length)a.removeChild(a.lastChild);}\nfunction updateMarkup(markup){var parsed=new DOMParser().parseFromString(markup,'text/html');if(parsed.documentElement&&document.documentElement)patch(document.documentElement,parsed.documentElement);}\nwindow.addEventListener('message',function(e){var d=e.data;if(!d)return;if(d.type==='kodelith-preview-update'&&d.projectId===projectId&&typeof d.markup==='string'){updateMarkup(d.markup);if(d.anchor){var id=decodeURIComponent(String(d.anchor).replace(/^#/,''));var target=id&&document.getElementById(id);if(target)target.scrollIntoView();}return;}if(d.type==='kodelith-preview-anchor'&&d.projectId===projectId&&d.anchor){var id2=decodeURIComponent(String(d.anchor).replace(/^#/,''));var el=id2&&document.getElementById(id2);if(el)el.scrollIntoView();return;}if(d.type!=='kodelith-live-update'||d.projectId!==projectId)return;if(d.kind==='css'){var style=document.getElementById('kodelith-live-css');if(style)style.textContent=String(d.content||'');}else if(d.kind==='js'){var old=document.getElementById('kodelith-live-js');if(old)old.remove();var script=document.createElement('script');script.id='kodelith-live-js';script.text=String(d.content||'');document.body.appendChild(script);if(document.readyState!=='loading')document.dispatchEvent(new Event('DOMContentLoaded',{bubbles:true}));}});\n})();";
         const liveTag = "<script>" + liveCode + "\n<" + "/script>";
         const scrollTag = "<script>" + scrollCode + "\n<" + "/script>";
 
@@ -2349,7 +2452,7 @@ async function sendAiMessage(event) {
             if(state.activeProject!==projectId||elements.editor.dataset.file!==file)return;
             const project=currentProject();if(!project||project.activeFile!==file)return;
             project.files[file]=elements.editor.value;
-            try{elements.preview.contentWindow.postMessage({type:"kodelith-live-update",kind,content:elements.editor.value},"*");}catch(_){}
+            try{elements.preview.contentWindow.postMessage({type:"kodelith-live-update",projectId:String(projectId||"default"),kind,content:elements.editor.value},"*");}catch(_){}
           },100);
           return;
         }
@@ -2686,8 +2789,12 @@ async function sendAiMessage(event) {
       async function refreshAdminAccess() {
         const button=document.getElementById("adminActivity");
         if(!button||!supabaseClient||!cloudUser){adminAccess=false;if(button)button.hidden=true;return false;}
-        try{const {data,error}=await supabaseClient.auth.getUser();const user=data?.user;adminAccess=!error&&user?.id===ADMIN_OWNER_ID&&user?.app_metadata?.role==="admin";}
-        catch{adminAccess=false;}
+        const userId=cloudUser.id;
+        let isAdmin=false;
+        try{const {data,error}=await supabaseClient.auth.getUser();const user=data?.user;isAdmin=!error&&user?.id===ADMIN_OWNER_ID&&user?.app_metadata?.role==="admin";}
+        catch{isAdmin=false;}
+        if(cloudUser?.id!==userId)return false;
+        adminAccess=isAdmin;
         button.hidden=!adminAccess;if(!adminAccess)document.getElementById("adminBackdrop").hidden=true;return adminAccess;
       }
       function renderAdminStats(stats){
@@ -2806,6 +2913,7 @@ async function sendAiMessage(event) {
       let friendProfilesById = new Map();
       let friendLatestMessagesById = new Map();
       let friendSearchTimer = null;
+      let friendsHubRequestSequence = 0;
       let activeChatPeer = null;
       let chatRefreshTimer = null;
       let unreadMessageTimer = null;
@@ -2825,13 +2933,32 @@ async function sendAiMessage(event) {
         try { const items=JSON.parse(localStorage.getItem(localTrashKey())||"[]"); return Array.isArray(items)?items.filter(item=>new Date(item.expires_at).getTime()>Date.now()):[]; }
         catch { return []; }
       }
-      function writeLocalTrash(items) { try { localStorage.setItem(localTrashKey(),JSON.stringify(items)); } catch(error) { console.warn("Could not save local Bin:",error); } }
-      async function addTrashItem(item) {
-        const record={...item,deleted_at:new Date().toISOString(),expires_at:new Date(Date.now()+7*86400000).toISOString()};
+      function writeLocalTrash(items) {
+        try { localStorage.setItem(localTrashKey(),JSON.stringify(items)); return true; }
+        catch(error) { console.warn("Could not save local Bin:",error); return false; }
+      }
+      async function addTrashItems(items) {
+        if (!Array.isArray(items) || !items.length) return;
+        const now=Date.now();
+        const records=items.map(item=>({...item,deleted_at:new Date(now).toISOString(),expires_at:new Date(now+7*86400000).toISOString()}));
         if(cloudUser && cloudReady && supabaseClient) {
-          const {error}=await supabaseClient.from("trash_items").insert({user_id:cloudUser.id,kind:record.kind,project_id:String(record.project_id),project_name:record.project_name,file_name:record.file_name||null,content:record.content??null,project_data:record.project_data??null,deleted_at:record.deleted_at,expires_at:record.expires_at});
+          const userId=cloudUser.id;
+          const rows=records.map(record=>({
+            user_id:userId,kind:record.kind,project_id:String(record.project_id),
+            project_name:record.project_name,file_name:record.file_name||null,
+            content:record.content??null,project_data:record.project_data??null,
+            deleted_at:record.deleted_at,expires_at:record.expires_at
+          }));
+          const {error}=await supabaseClient.from("trash_items").insert(rows);
           if(error) throw error;
-        } else { const items=readLocalTrash(); items.unshift({...record,local_id:crypto.randomUUID()}); writeLocalTrash(items); }
+        } else {
+          const existing=readLocalTrash();
+          const next=[...records.map(record=>({...record,local_id:crypto.randomUUID()})),...existing];
+          if(!writeLocalTrash(next)) throw new Error("The local Bin could not be saved. Free some browser storage and try again.");
+        }
+      }
+      async function addTrashItem(item) {
+        return addTrashItems([item]);
       }
       function formatTrashDate(value) {
         const date=new Date(value); return Number.isNaN(date.getTime())?"Unknown":date.toLocaleString();
@@ -2839,7 +2966,7 @@ async function sendAiMessage(event) {
       async function loadBinItems() {
         const local=readLocalTrash().map(item=>({...item,_local:true}));
         if(!cloudUser || !supabaseClient || !cloudReady) return local;
-        await cloudSaveQueue.catch(()=>{});
+        await (cloudSaveStatesByUser.get(cloudUser.id)?.queue || Promise.resolve()).catch(()=>{});
         const {data,error}=await supabaseClient.from("trash_items").select("id,kind,project_id,project_name,file_name,content,project_data,deleted_at,expires_at").eq("user_id",cloudUser.id).order("deleted_at",{ascending:false});
         if(error) throw error;
         const now=Date.now(), active=(data||[]).filter(item=>new Date(item.expires_at).getTime()>now);
@@ -2866,17 +2993,26 @@ async function sendAiMessage(event) {
         } catch(error) { console.error("Could not load Kodelith Bin:",error);list.replaceChildren();const empty=document.createElement("div");empty.className="settings-empty";empty.textContent="Couldn't load the Bin. Check your connection and try again.";list.append(empty); }
       }
       async function removeTrashRecord(item) {
-        if(item._local){writeLocalTrash(readLocalTrash().filter(entry=>entry.local_id!==item.local_id));return;}
+        if(item._local){
+          if(!writeLocalTrash(readLocalTrash().filter(entry=>entry.local_id!==item.local_id))) {
+            throw new Error("The local Bin could not be updated. Free some browser storage and try again.");
+          }
+          return;
+        }
         const {error}=await supabaseClient.from("trash_items").delete().eq("id",item.id).eq("user_id",cloudUser.id);
         if(error) throw error;
       }
       async function restoreTrashItem(item) {
         try {
+          saveEditorValue();
           if(item.kind==="project"){
+            if(Object.keys(state.projects||{}).length>=3) {
+              throw new Error("You have used all 3 project slots. Delete a project before restoring this one.");
+            }
             const data=item.project_data||{};let id=String(item.project_id);
             if(Object.hasOwn(state.projects,id)) id=crypto.randomUUID();
             const files=data.files&&typeof data.files==="object"?data.files:{};
-            state.projects[id]={name:item.project_name,files,activeFile:Object.hasOwn(files,data.activeFile)?data.activeFile:Object.keys(files)[0]||"",openFiles:Array.isArray(data.openFiles)?data.openFiles.filter(file=>Object.hasOwn(files,file)):Object.keys(files)};
+            state.projects[id]={name:item.project_name,files,folders:Array.isArray(data.folders)?data.folders:[],activeFile:Object.hasOwn(files,data.activeFile)?data.activeFile:Object.keys(files)[0]||"",openFiles:Array.isArray(data.openFiles)?data.openFiles.filter(file=>Object.hasOwn(files,file)):Object.keys(files)};
             state.activeProject=id;
           } else {
             const project=state.projects[String(item.project_id)];
@@ -2886,9 +3022,9 @@ async function sendAiMessage(event) {
           }
           const restoredId=state.activeProject,restoredProject=state.projects[restoredId];
           if(cloudUser&&cloudReady){
-            const {error}=await supabaseClient.from("projects").upsert({id:restoredId,user_id:cloudUser.id,name:restoredProject.name,data:{files:restoredProject.files,activeFile:restoredProject.activeFile,openFiles:restoredProject.openFiles},updated_at:new Date().toISOString()});
+            const {error}=await supabaseClient.from("projects").upsert({id:restoredId,user_id:cloudUser.id,name:restoredProject.name,data:{files:restoredProject.files,folders:restoredProject.folders||[],activeFile:restoredProject.activeFile,openFiles:restoredProject.openFiles},updated_at:new Date().toISOString()});
             if(error) throw error;
-            cloudProjectIds.add(restoredId);writeCloudCache(cloudUser.id);
+            cloudProjectIdsFor(cloudUser.id).add(restoredId);writeCloudCache(cloudUser.id);
           } else { localStorage.setItem(STORAGE_KEY,JSON.stringify(state)); }
           await removeTrashRecord(item);elements.editor.dataset.file="";render();scheduleSave();await renderBin();showToast("Restored to your Kodelith workspace.");
         } catch(error) { showToast(error.message||"Could not restore this item."); }
@@ -2949,18 +3085,38 @@ async function sendAiMessage(event) {
           showToast(error.message||"Couldn't load your accounts.");
         }
       }
+      async function flushWorkspaceBeforeAccountChange(expectedUserId = cloudUser?.id) {
+        if (expectedUserId && cloudUser?.id !== expectedUserId) return;
+        saveEditorValue();
+        window.clearTimeout(saveTimer);
+        saveTimer = 0;
+        window.clearTimeout(deviceBackupTimer);
+        deviceBackupTimer = 0;
+        const userId = cloudUser?.id || "";
+        const snapshot = JSON.parse(JSON.stringify(state));
+        await writeDeviceBackup("workspace", snapshot);
+        if (userId) await writeDeviceBackup("cloud:" + userId, snapshot);
+        saveState();
+        if (userId && cloudReady) {
+          await (cloudSaveStatesByUser.get(userId)?.queue || Promise.resolve()).catch(() => {});
+        }
+      }
+
       async function switchSavedAccount(userId) {
         const account=readSavedAccounts().find(item=>item.user_id===userId);if(!account)return;
         try {
+          if (cloudUser?.id !== userId) await flushWorkspaceBeforeAccountChange();
           const {data,error}=await supabaseClient.auth.setSession({access_token:account.access_token,refresh_token:account.refresh_token});
           if(error)throw error;
           if(!data.session)throw new Error("The saved session has expired. Sign in to this account again.");
           saveAccountSession(data.session);document.getElementById("accountBackdrop").hidden=true;
-          showToast("Switching to "+String(data.session.user.email||"your account").split("@")[0]+".");
+          await loadCloudWorkspace(data.session);
+          showToast("Switched to "+String(data.session.user.email||"your account").split("@")[0]+".");
         } catch(error) { showToast(error.message||"Could not switch accounts. Please sign in again."); }
       }
       async function addAnotherAccount() {
         const {data}=await supabaseClient.auth.getSession();if(data&&data.session)saveAccountSession(data.session);
+        await flushWorkspaceBeforeAccountChange();
         document.getElementById("accountBackdrop").hidden=true;
         // Keep the existing account session alive; signing into the next account replaces only the active browser session.
         openAuth("signin");
@@ -3002,6 +3158,7 @@ async function sendAiMessage(event) {
         try{
           const saved=readScheduledSignOut(userId);
           if(saved){saved.lastRunDate=localDayKey();localStorage.setItem(scheduledSignOutKey(userId),JSON.stringify(saved));}
+          if(isActive && cloudUser?.id === userId) await flushWorkspaceBeforeAccountChange(userId);
           if(isActive){const {error}=await supabaseClient.auth.signOut({scope:"local"});if(error)throw error;}
           localStorage.setItem(ACCOUNT_SESSIONS_KEY,JSON.stringify(readSavedAccounts().filter(item=>item.user_id!==userId)));
           if(isActive)handleSignedOut();
@@ -3048,6 +3205,7 @@ async function sendAiMessage(event) {
         const ok=await askForConfirmation({title:"Sign out of this account?",description:"Your cloud projects remain saved. The saved sign-in will be removed from this device.",confirmText:"Sign out",cancelText:"Stay signed in"});
         if(!ok)return;
         const userId=cloudUser&&cloudUser.id;
+        await flushWorkspaceBeforeAccountChange(userId);
         if(scheduledSignOutTimer)clearTimeout(scheduledSignOutTimer);scheduledSignOutTimer=0;
         document.getElementById("accountBackdrop").hidden=true;
         const {error}=await supabaseClient.auth.signOut({scope:"local"});if(error){showToast("Could not sign out.");return;}
@@ -3102,13 +3260,15 @@ async function sendAiMessage(event) {
       }
       async function refreshProfileAvatar() {
         if (!cloudUser || !supabaseClient) return;
+        const userId=cloudUser.id;
         const fallback=String(cloudUser.email || "").split("@")[0].slice(0,24);
         renderProfileAvatar(profileRecord && profileRecord.avatar_url, profileRecord && (profileRecord.display_name || profileRecord.username) || fallback);
         try {
-          const {data,error}=await supabaseClient.from("profiles").select("username,display_name,avatar_url,is_verified,has_shop_badge").eq("id",cloudUser.id).maybeSingle();
+          const {data,error}=await supabaseClient.from("profiles").select("username,display_name,avatar_url,is_verified,has_shop_badge").eq("id",userId).maybeSingle();
           if(error) throw error;
+          if(cloudUser?.id!==userId)return;
           if(data) { profileRecord={...(profileRecord||{}),...data}; renderProfileAvatar(data.avatar_url,data.display_name||data.username||fallback); updateVerifiedProfileBadge(); }
-        } catch(error) { console.warn("Could not load profile avatar:",error); }
+        } catch(error) { if(cloudUser?.id===userId)console.warn("Could not load profile avatar:",error); }
       }
 
       function renderProfileView() {
@@ -3144,27 +3304,35 @@ async function sendAiMessage(event) {
       }
       async function openProfile(userId=cloudUser?.id) {
         if(!cloudUser||!supabaseClient||!userId){showToast("Sign in to view Kodelith profiles.");return;}
+        const viewerId=cloudUser.id;
         profileViewOwnerId=userId;profilePreviewRows=[];
         const backdrop=document.getElementById("profileBackdrop");backdrop.hidden=false;
         document.getElementById("profileViewProjects").innerHTML='<div class="friends-empty">Loading website previews…</div>';
         try{
           const {data,error}=await supabaseClient.from("profiles").select("id,username,display_name,bio,avatar_url,featured_project_ids,is_verified,has_shop_badge").eq("id",userId).maybeSingle();
+          if(cloudUser?.id!==viewerId||profileViewOwnerId!==userId)return;
           if(error)throw error;if(!data)throw new Error("This Kodelith profile could not be found.");profileRecord=data;
-          if(userId===cloudUser.id)await syncProfileWebsitePreviews(Array.isArray(data.featured_project_ids)?data.featured_project_ids:[]);
+          if(userId===viewerId) {
+            await syncProfileWebsitePreviews(Array.isArray(data.featured_project_ids)?data.featured_project_ids:[],viewerId);
+            if(cloudUser?.id!==viewerId||profileViewOwnerId!==userId)return;
+          }
           const previews=await supabaseClient.from("profile_project_previews").select("id,project_id,project_name,preview_html,updated_at").eq("user_id",userId).order("updated_at",{ascending:false});
+          if(cloudUser?.id!==viewerId||profileViewOwnerId!==userId)return;
           if(previews.error)throw previews.error;profilePreviewRows=previews.data||[];
-        }catch(error){console.error("Could not load Kodelith profile:",error);showToast(error.message||"Couldn't load this profile.");}
-        renderProfileView();
+        }catch(error){if(cloudUser?.id===viewerId&&profileViewOwnerId===userId){console.error("Could not load Kodelith profile:",error);showToast(error.message||"Couldn't load this profile.");}}
+        if(cloudUser?.id===viewerId&&profileViewOwnerId===userId)renderProfileView();
       }
 
       async function openEditProfile() {
         if (!cloudUser || !supabaseClient) { showToast("Sign in to set up your Kodelith profile."); return; }
+        const userId=cloudUser.id;
         elements.profileEditBackdrop.hidden = false;
         elements.profileStatus.textContent = "Loading profile…";
         elements.profileSave.disabled = true;
         const fallbackUsername = String(cloudUser.email || "").split("@")[0].slice(0,24);
         try {
-          const result = await supabaseClient.from("profiles").select("username,display_name,bio,avatar_url,featured_project_ids,display_name_change_count,display_name_changed_at").eq("id",cloudUser.id).maybeSingle();
+          const result = await supabaseClient.from("profiles").select("username,display_name,bio,avatar_url,featured_project_ids,display_name_change_count,display_name_changed_at").eq("id",userId).maybeSingle();
+          if (cloudUser?.id!==userId)return;
           if (result.error) throw result.error;
           profileRecord = result.data || {username:fallbackUsername};
           elements.profileUsername.value = profileRecord.username || fallbackUsername;
@@ -3175,9 +3343,11 @@ async function sendAiMessage(event) {
           renderProfileAvatar(profileRecord.avatar_url, profileRecord.display_name || profileRecord.username || fallbackUsername);
           elements.profileStatus.textContent = "Edit your profile details below.";
         } catch (error) {
-          console.error("Could not load Kodelith profile:",error);
-          elements.profileStatus.textContent = "Could not load your profile. Please try again."; 
-        } finally { elements.profileSave.disabled = false; }
+          if(cloudUser?.id===userId) {
+            console.error("Could not load Kodelith profile:",error);
+            elements.profileStatus.textContent = "Could not load your profile. Please try again.";
+          }
+        } finally { if(cloudUser?.id===userId)elements.profileSave.disabled = false; }
       }
 
       function buildShareablePreview(project) {
@@ -3197,16 +3367,17 @@ async function sendAiMessage(event) {
         const previewSize=elements.previewDevice?.value;if(previewSize&&/^\d{2,4}x\d{2,4}$/.test(previewSize)){const previewMeta='<meta name="orbit-preview-size" content="'+previewSize+'">';html=html.replace("</head>",previewMeta+"</head>");}
         return html.slice(0,180000);
       }
-      async function syncProfileWebsitePreviews(projectIds) {
-        if(!cloudUser||!supabaseClient)return;
+      async function syncProfileWebsitePreviews(projectIds, expectedUserId=cloudUser?.id) {
+        if(!expectedUserId||!supabaseClient||cloudUser?.id!==expectedUserId)return;
         const rows=projectIds.map(id=>{
           const project=state.projects[id];if(!project)return null;
           const preview=buildShareablePreview(project);if(!preview)return null;
-          return {user_id:cloudUser.id,project_id:String(id),project_name:String(project.name||"Website").slice(0,60),preview_html:preview,updated_at:new Date().toISOString()};
+          return {user_id:expectedUserId,project_id:String(id),project_name:String(project.name||"Website").slice(0,60),preview_html:preview,updated_at:new Date().toISOString()};
         }).filter(Boolean);
         if(rows.length){const {error}=await supabaseClient.from("profile_project_previews").upsert(rows,{onConflict:"user_id,project_id"});if(error)throw error;}
+        if(cloudUser?.id!==expectedUserId)return;
         const keep=rows.map(row=>row.project_id);
-        let del=supabaseClient.from("profile_project_previews").delete().eq("user_id",cloudUser.id);
+        let del=supabaseClient.from("profile_project_previews").delete().eq("user_id",expectedUserId);
         if(keep.length)del=del.not("project_id","in","("+keep.map(id=>'"'+id.replace(/"/g,"")+'"').join(",")+")");
         const {error:deleteError}=await del;if(deleteError)throw deleteError;
       }
@@ -3382,9 +3553,10 @@ async function sendAiMessage(event) {
         row.append(avatar,info,action);return row;
       }
       function relationForFriend(userId){return friendRequestRows.find(row=>(row.sender_id===userId&&row.recipient_id===cloudUser.id)||(row.recipient_id===userId&&row.sender_id===cloudUser.id))||null;}
-      async function fetchFriendProfiles(ids) {
+      async function fetchFriendProfiles(ids, expectedUserId=cloudUser?.id) {
         if(!ids.length)return [];
         const {data,error}=await supabaseClient.from("profiles").select("id,username,display_name,bio,avatar_url,created_at").in("id",ids);
+        if(cloudUser?.id!==expectedUserId)return [];
         if(error)throw error;
         for(const profile of data||[])friendProfilesById.set(profile.id,profile);
         return data||[];
@@ -3396,26 +3568,30 @@ async function sendAiMessage(event) {
       }
       async function loadFriendsHub(searchTerm="") {
         if(!cloudUser||!supabaseClient){showToast("Sign in to use Friends.");return;}
+        const userId=cloudUser.id,requestSequence=++friendsHubRequestSequence;
+        const isCurrentRequest=()=>cloudUser?.id===userId&&friendsHubRequestSequence===requestSequence;
         const searchList=document.getElementById("friendSearchResults");searchList.replaceChildren();
         const loading=document.createElement("div");loading.className="friends-empty";loading.textContent="Finding creators…";searchList.append(loading);
         try{
-          const {data:relations,error}=await supabaseClient.from("friend_requests").select("id,sender_id,recipient_id,status,created_at").or("sender_id.eq."+cloudUser.id+",recipient_id.eq."+cloudUser.id).order("created_at",{ascending:false});
+          const {data:relations,error}=await supabaseClient.from("friend_requests").select("id,sender_id,recipient_id,status,created_at").or("sender_id.eq."+userId+",recipient_id.eq."+userId).order("created_at",{ascending:false});
+          if(!isCurrentRequest())return;
           if(error)throw error;friendRequestRows=relations||[];
-          const relatedIds=[...new Set(friendRequestRows.map(row=>row.sender_id===cloudUser.id?row.recipient_id:row.sender_id))];
+          const relatedIds=[...new Set(friendRequestRows.map(row=>row.sender_id===userId?row.recipient_id:row.sender_id))];
           const pending=friendRequestRows.filter(row=>row.status==="pending");
           const accepted=friendRequestRows.filter(row=>row.status==="accepted");
-          const otherProfiles=await fetchFriendProfiles(relatedIds);
+          const otherProfiles=await fetchFriendProfiles(relatedIds,userId);
+          if(!isCurrentRequest())return;
           const byId=new Map(otherProfiles.map(profile=>[profile.id,profile]));
-          const acceptedProfiles=accepted.map(row=>byId.get(row.sender_id===cloudUser.id?row.recipient_id:row.sender_id)).filter(Boolean);
+          const acceptedProfiles=accepted.map(row=>byId.get(row.sender_id===userId?row.recipient_id:row.sender_id)).filter(Boolean);
           acceptedFriendProfilesById=new Map(acceptedProfiles.map(profile=>[profile.id,profile]));
           renderOnlineFriendShortcut();
           renderPinnedFriendShortcut();
           friendLatestMessagesById=new Map();
-          const incoming=pending.filter(row=>row.recipient_id===cloudUser.id);
-          const outgoing=pending.filter(row=>row.sender_id===cloudUser.id);
+          const incoming=pending.filter(row=>row.recipient_id===userId);
+          const outgoing=pending.filter(row=>row.sender_id===userId);
           fillFriendList("incomingFriendRequests",incoming.map(row=>byId.get(row.sender_id)).filter(Boolean),"request");
           fillFriendList("outgoingFriendRequests",outgoing.map(row=>byId.get(row.recipient_id)).filter(Boolean),"request");
-          const acceptedProfilesForList=accepted.map(row=>byId.get(row.sender_id===cloudUser.id?row.recipient_id:row.sender_id)).filter(Boolean);
+          const acceptedProfilesForList=accepted.map(row=>byId.get(row.sender_id===userId?row.recipient_id:row.sender_id)).filter(Boolean);
           fillFriendList("friendsList",acceptedProfilesForList,"friend");
           renderPinnedFriendShortcut();
           document.getElementById("friendRequestCount").textContent=String(incoming.length);
@@ -3424,16 +3600,22 @@ async function sendAiMessage(event) {
             document.getElementById("friendSearchTitle").textContent="SEARCH RESULTS";
             const term=searchTerm.replace(/[^a-zA-Z0-9_]/g,"").slice(0,24);
             if(!term){fillFriendList("friendSearchResults",[]);return;}
-            const {data,error:searchError}=await supabaseClient.from("profiles").select("id,username,display_name,avatar_url,created_at").or("username.ilike.%"+term+"%,display_name.ilike.%"+term+"%").neq("id",cloudUser.id).order("username").limit(15);
+            const {data,error:searchError}=await supabaseClient.from("profiles").select("id,username,display_name,avatar_url,created_at").or("username.ilike.%"+term+"%,display_name.ilike.%"+term+"%").neq("id",userId).order("username").limit(15);
+            if(!isCurrentRequest())return;
             if(searchError)throw searchError;
             fillFriendList("friendSearchResults",data||[]);
           }else{
             document.getElementById("friendSearchTitle").textContent="PEOPLE YOU MAY KNOW";
-            const {data,error:suggestError}=await supabaseClient.from("profiles").select("id,username,display_name,avatar_url,created_at").neq("id",cloudUser.id).order("created_at",{ascending:false}).limit(20);
+            const {data,error:suggestError}=await supabaseClient.from("profiles").select("id,username,display_name,avatar_url,created_at").neq("id",userId).order("created_at",{ascending:false}).limit(20);
+            if(!isCurrentRequest())return;
             if(suggestError)throw suggestError;
             fillFriendList("friendSearchResults",(data||[]).filter(profile=>!relationForFriend(profile.id)).slice(0,8));
           }
-        }catch(error){console.error("Friends could not load:",error);searchList.replaceChildren();const message=document.createElement("div");message.className="friends-empty";message.textContent=error.message||"Could not load Friends.";searchList.append(message);}
+        }catch(error){
+          if(!isCurrentRequest())return;
+          console.error("Friends could not load:",error);searchList.replaceChildren();
+          const message=document.createElement("div");message.className="friends-empty";message.textContent=error.message||"Could not load Friends.";searchList.append(message);
+        }
       }
       async function sendFriendRequest(userId) {
         if(!userId||userId===cloudUser?.id)return;
@@ -3485,7 +3667,9 @@ async function sendAiMessage(event) {
       async function refreshUnreadMessageBadge() {
         const dot=document.getElementById("friendsUnreadDot");if(!dot)return;
         if(!cloudUser||!supabaseClient){dot.hidden=true;return;}
-        const {count,error}=await supabaseClient.from("friend_messages").select("id",{count:"exact",head:true}).eq("recipient_id",cloudUser.id).is("read_at",null);
+        const userId=cloudUser.id;
+        const {count,error}=await supabaseClient.from("friend_messages").select("id",{count:"exact",head:true}).eq("recipient_id",userId).is("read_at",null);
+        if(cloudUser?.id!==userId)return;
         if(error){console.warn("Unread message count unavailable:",error);return;}
         dot.hidden=!(count>0);
         const button=document.getElementById("friendsActivity");button.title=count>0?count+" unread message"+(count===1?"":"s"):"Friends";button.setAttribute("aria-label",button.title);
@@ -3510,16 +3694,17 @@ async function sendAiMessage(event) {
       }
       async function loadChatMessages(showBuffer=false) {
         if(!activeChatPeer||!cloudUser||!supabaseClient)return;
-        const peer=activeChatPeer.id;
+        const userId=cloudUser.id,peer=activeChatPeer.id;
         if(showBuffer)showChatBuffer();
         try{
-          const {data,error}=await supabaseClient.from("friend_messages").select("id,sender_id,recipient_id,content,created_at,read_at").or("and(sender_id.eq."+cloudUser.id+",recipient_id.eq."+peer+"),and(sender_id.eq."+peer+",recipient_id.eq."+cloudUser.id+")").order("created_at",{ascending:true}).limit(200);
+          const {data,error}=await supabaseClient.from("friend_messages").select("id,sender_id,recipient_id,content,created_at,read_at").or("and(sender_id.eq."+userId+",recipient_id.eq."+peer+"),and(sender_id.eq."+peer+",recipient_id.eq."+userId+")").order("created_at",{ascending:true}).limit(200);
+          if(cloudUser?.id!==userId||activeChatPeer?.id!==peer)return;
           if(error)throw error;
-          if(activeChatPeer?.id!==peer)return;
           renderChatMessages(data||[]);await markChatMessagesRead(peer);
         }catch(error){
+          if(cloudUser?.id!==userId||activeChatPeer?.id!==peer)return;
           console.error("Could not load chat:",error);
-          if(activeChatPeer?.id===peer)showChatLoadError();
+          showChatLoadError();
         }
       }
       async function openChat(profile, fromFriends = true) {
@@ -3552,19 +3737,22 @@ async function sendAiMessage(event) {
         event.preventDefault();
         const content=document.getElementById("chatInput").value.trim();
         if(!content||!activeChatPeer||!cloudUser)return;
+        const userId=cloudUser.id,peerId=activeChatPeer.id;
         const button=document.getElementById("chatSend");button.disabled=true;button.setAttribute("aria-busy","true");button.innerHTML='<span class="chat-send-spinner" aria-hidden="true"></span> Sending';
         try{
-          const {error}=await supabaseClient.from("friend_messages").insert({sender_id:cloudUser.id,recipient_id:activeChatPeer.id,content});
+          const {error}=await supabaseClient.from("friend_messages").insert({sender_id:userId,recipient_id:peerId,content});
+          if(cloudUser?.id!==userId||activeChatPeer?.id!==peerId)return;
           if(error)throw error;
           document.getElementById("chatInput").value="";
           await loadChatMessages();
-        }catch(error){console.error("Message send failed:",error);showToast(error.message||"Could not send message.");}
-        finally{button.disabled=false;button.removeAttribute("aria-busy");button.textContent="Send";document.getElementById("chatInput").focus();}
+        }catch(error){if(cloudUser?.id===userId&&activeChatPeer?.id===peerId){console.error("Message send failed:",error);showToast(error.message||"Could not send message.");}}
+        finally{if(cloudUser?.id===userId&&activeChatPeer?.id===peerId){button.disabled=false;button.removeAttribute("aria-busy");button.textContent="Send";document.getElementById("chatInput").focus();}}
       }
 
       async function saveProfile(event) {
         event.preventDefault();
         if (!cloudUser || !supabaseClient) return;
+        const userId=cloudUser.id;
         const username = elements.profileUsername.value.trim();
         const displayName = elements.profileDisplayName.value.trim();
         const bio = elements.profileBio.value.trim();
@@ -3578,19 +3766,23 @@ async function sendAiMessage(event) {
         elements.profileStatus.textContent = "Saving profile…";
         try {
           const payload = {display_name:displayName || null,bio:bio || null,avatar_url:avatar || null,featured_project_ids:featuredProjectIds,updated_at:new Date().toISOString()};
-          const result = await supabaseClient.from("profiles").update(payload).eq("id",cloudUser.id).select("username,display_name,bio,avatar_url,featured_project_ids").single();
+          const result = await supabaseClient.from("profiles").update(payload).eq("id",userId).select("username,display_name,bio,avatar_url,featured_project_ids").single();
+          if (cloudUser?.id!==userId)return;
           if (result.error) throw result.error;
           profileRecord = result.data || payload;
-          await syncProfileWebsitePreviews(featuredProjectIds);
+          await syncProfileWebsitePreviews(featuredProjectIds,userId);
+          if (cloudUser?.id!==userId)return;
           renderProfileAvatar(profileRecord.avatar_url, profileRecord.display_name || profileRecord.username);
           elements.profileStatus.textContent = "Profile saved.";
           renderProfileView();
           showToast("Your Kodelith profile was saved.");
           window.setTimeout(() => {elements.profileEditBackdrop.hidden = true;},450);
         } catch (error) {
-          console.error("Could not save Kodelith profile:",error);
-          elements.profileStatus.textContent = error.message || "Could not save your profile. Please try again."; 
-        } finally { elements.profileSave.disabled = false; }
+          if(cloudUser?.id===userId) {
+            console.error("Could not save Kodelith profile:",error);
+            elements.profileStatus.textContent = error.message || "Could not save your profile. Please try again.";
+          }
+        } finally { if(cloudUser?.id===userId)elements.profileSave.disabled = false; }
       }
 
       function setAuthMode(mode) {
@@ -3692,6 +3884,7 @@ async function sendAiMessage(event) {
           });
           if (error) throw error;
           if (!data || !data.session) throw new Error(data?.error || "Account sign-in failed.");
+          await flushWorkspaceBeforeAccountChange();
           const { error: sessionError } = await supabaseClient.auth.setSession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
           if (sessionError) throw sessionError;
           try { localStorage.removeItem(scheduledSignOutKey(data.session.user.id)); } catch {}
@@ -3876,10 +4069,22 @@ async function sendAiMessage(event) {
         elements.editor.dataset.file="";render();scheduleSave();buildPreview();return true;
       }
       async function deleteExplorerFolder(folderPath) {
-        const project=currentProject();const files=Object.keys(project.files).filter(f=>f.startsWith(folderPath+"/"));
+        const project=currentProject();if(!project)return;
+        const projectId=state.activeProject;
+        const files=Object.keys(project.files).filter(f=>f.startsWith(folderPath+"/"));
         const ok=await askForConfirmation({title:"Delete folder?",description:"Delete "+folderPath+" and its "+files.length+" file(s)?",note:"Files are moved to Settings → Bin when supported.",confirmText:"Delete folder",destructive:true});
-        if(!ok)return;
-        for(const file of files){try{await addTrashItem({kind:"file",project_id:state.activeProject,project_name:project.name,file_name:file,file_content:project.files[file]});}catch(error){showToast("Folder was not deleted because its Bin backup failed.");return;}}
+        if(!ok||state.activeProject!==projectId||state.projects[projectId]!==project)return;
+        if(files.includes(project.activeFile)&&elements.editor.dataset.file===project.activeFile) {
+          saveEditorValue();
+          window.clearTimeout(saveTimer);
+          saveTimer=0;
+        }
+        try {
+          await addTrashItems(files.map(file=>({kind:"file",project_id:projectId,project_name:project.name,file_name:file,content:String(project.files[file]??"")})));
+        } catch(error) {
+          showToast("Folder was not deleted because all of its Bin backups could not be saved.");
+          return;
+        }
         for(const file of files)delete project.files[file];
         project.openFiles=project.openFiles.filter(f=>!f.startsWith(folderPath+"/"));
         if(project.activeFile.startsWith(folderPath+"/"))project.activeFile=Object.keys(project.files)[0]||"";
@@ -3922,43 +4127,52 @@ async function sendAiMessage(event) {
         document.body.append(menu);const close=e=>{if(!menu.contains(e.target)){menu.remove();document.removeEventListener("pointerdown",close);}};setTimeout(()=>document.addEventListener("pointerdown",close),0);
       }
 
-      function renameProjectFile(oldName,value) {
+            function renameProjectFile(oldName,value) {
         const nextName=value.trim();
         if(!nextName||/[\\/:*?"<>|]/.test(nextName)){showToast("Enter a valid file name without slashes or special characters.");return false;}
-        const project=currentProject(); if(!Object.hasOwn(project.files,oldName))return false;
+        const project=currentProject();
+        if(!project||!Object.hasOwn(project.files,oldName))return false;
         if(nextName!==oldName&&Object.hasOwn(project.files,nextName)){showToast("A file with that name already exists.");return false;}
         if(nextName===oldName)return true;
-        project.files[nextName]=project.files[oldName];delete project.files[oldName];
-        project.openFiles=project.openFiles.map(name=>name===oldName?nextName:name);
+        if(project.activeFile===oldName&&elements.editor.dataset.file===oldName) {
+          saveEditorValue();
+          window.clearTimeout(saveTimer);
+          saveTimer=0;
+        }
+        project.files[nextName]=project.files[oldName];
+        delete project.files[oldName];
+        project.openFiles=(project.openFiles||[]).map(name=>name===oldName?nextName:name);
         if(project.activeFile===oldName)project.activeFile=nextName;
         if(elements.editor.dataset.file===oldName)elements.editor.dataset.file=nextName;
         render();scheduleSave();showToast("File renamed.");return true;
       }
 
-      function moveExplorerFile(sourcePath,targetFolder) {
-         const project=currentProject();
-         if(!project||!Object.hasOwn(project.files,sourcePath))return false;
-         if(project.activeFile===sourcePath&&elements.editor.dataset.file===sourcePath)saveEditorValue();
-         const fileName=sourcePath.split("/").pop();
-         const destination=targetFolder?targetFolder+"/"+fileName:fileName;
-         if(destination===sourcePath){showToast("That file is already in this folder.");return false;}
-         if(targetFolder===sourcePath||targetFolder.startsWith(sourcePath+"/")){showToast("A file cannot be moved into itself.");return false;}
-         if(Object.hasOwn(project.files,destination)){showToast("A file with that name already exists in the destination folder.");return false;}
-         project.files[destination]=project.files[sourcePath];delete project.files[sourcePath];
-         project.openFiles=(project.openFiles||[]).map(file=>file===sourcePath?destination:file);
-         if(project.activeFile===sourcePath)project.activeFile=destination;
-         if(elements.editor.dataset.file===sourcePath)elements.editor.dataset.file=destination;
-         if(project.previewFile===sourcePath)project.previewFile=destination;
-         if(currentPreviewFile===sourcePath)currentPreviewFile=destination;
-         if(!Array.isArray(project.folders))project.folders=[];
-         let path="";for(const part of destination.split("/").slice(0,-1)){path=path?path+"/"+part:part;if(!project.folders.includes(path))project.folders.push(path);}
-         render();scheduleSave();
-         if(typeof scheduleOrbitContextSync==="function")scheduleOrbitContextSync();
-         buildPreview(project.previewFile);
-         showToast("Moved "+fileName+" to "+(targetFolder||"workspace")+".");return true;
-       }
+      function moveExplorerFile(sourcePath,targetFolder="") {
+        targetFolder=String(targetFolder||"").replace(/\\/g,"/").replace(/^\/+|\/+$/g,"");
+        const project=currentProject();
+        if(!project||!Object.hasOwn(project.files,sourcePath))return false;
+        if(project.activeFile===sourcePath&&elements.editor.dataset.file===sourcePath)saveEditorValue();
+        const fileName=sourcePath.split("/").pop();
+        const destination=targetFolder?targetFolder+"/"+fileName:fileName;
+        if(destination===sourcePath){showToast("That file is already in this folder.");return false;}
+        if(targetFolder===sourcePath||targetFolder.startsWith(sourcePath+"/")){showToast("A file cannot be moved into itself.");return false;}
+        if(Object.hasOwn(project.files,destination)){showToast("A file with that name already exists in the destination folder.");return false;}
+        project.files[destination]=project.files[sourcePath];delete project.files[sourcePath];
+        project.openFiles=(project.openFiles||[]).map(file=>file===sourcePath?destination:file);
+        if(project.activeFile===sourcePath)project.activeFile=destination;
+        if(elements.editor.dataset.file===sourcePath)elements.editor.dataset.file=destination;
+        if(project.previewFile===sourcePath)project.previewFile=destination;
+        if(currentPreviewFile===sourcePath)currentPreviewFile=destination;
+        if(!Array.isArray(project.folders))project.folders=[];
+        let path="";
+        for(const part of destination.split("/").slice(0,-1)){path=path?path+"/"+part:part;if(!project.folders.includes(path))project.folders.push(path);}
+        render();scheduleSave();
+        if(typeof scheduleOrbitContextSync==="function")scheduleOrbitContextSync();
+        buildPreview(project.previewFile);
+        showToast("Moved "+fileName+" to "+(targetFolder||"workspace")+".");return true;
+      }
 
-       function createFile(name) {
+function createFile(name) {
         if (!currentProject()) createProject("My Project");
         const file = name.trim().replace(/\\/g,"/");
         if (!file || file.startsWith("/") || file.split("/").some(part=>!part||part==="."||part===".."||/[\\:*?"<>|]/.test(part))) { showToast("Enter a valid relative file path, such as pages/about.html."); return false; }
@@ -3985,6 +4199,7 @@ async function sendAiMessage(event) {
       function createProject(name) {
         const projectName = name.trim();
         if (!projectName) return false;
+        if (projectName.length > 60) { showToast("Project names must be 1–60 characters."); return false; }
         const projectLimit=3;
         if(Object.keys(state.projects||{}).length>=projectLimit){showToast("You can create up to 3 projects on this account.");return false;}
         const id = makeProjectId(projectName);
@@ -4005,8 +4220,14 @@ async function sendAiMessage(event) {
       async function deleteProject(id) {
         const p=state.projects[id];if(!p)return;
         const ok=await askForConfirmation({title:"Delete project?",description:`Delete "${p.name}" and all its files?`,note:"This moves the project to Settings → Bin. You can restore it later.",confirmText:"Delete project",destructive:true});
-        if(!ok||!state.projects[id])return;
-        try{await addTrashItem({kind:"project",project_id:id,project_name:p.name,project_data:{files:p.files,activeFile:p.activeFile,openFiles:p.openFiles}});}catch(error){showToast("Project was not deleted because its Bin backup could not be saved.");return;}
+        if(!ok||state.projects[id]!==p)return;
+        if(state.activeProject===id)activeDeployment=null;
+        if(state.activeProject===id&&p.activeFile&&elements.editor.dataset.file===p.activeFile) {
+          saveEditorValue();
+          window.clearTimeout(saveTimer);
+          saveTimer=0;
+        }
+        try{await addTrashItem({kind:"project",project_id:id,project_name:p.name,project_data:{files:p.files,folders:p.folders||[],activeFile:p.activeFile,openFiles:p.openFiles}});}catch(error){showToast("Project was not deleted because its Bin backup could not be saved.");return;}
         delete state.projects[id];if(state.activeProject===id)state.activeProject=Object.keys(state.projects)[0]||"";
         elements.editor.dataset.file="";render();if(cloudUser&&cloudReady)saveCloudProjects();else scheduleSave();if(typeof scheduleOrbitContextSync==="function")scheduleOrbitContextSync();showToast("Project deleted. Find it in Settings → Bin for 7 days.");
       }
@@ -4015,6 +4236,7 @@ async function sendAiMessage(event) {
         if (!Object.hasOwn(state.projects, projectId) || projectId === state.activeProject) return;
         saveEditorValue();
         window.clearTimeout(previewTimer);
+        activeDeployment=null;
         state.activeProject = projectId;
         currentPreviewFile = "";
         elements.editor.dataset.file = "";
@@ -4032,6 +4254,7 @@ async function sendAiMessage(event) {
         }
         saveEditorValue();
         window.clearTimeout(previewTimer);
+        activeDeployment=null;
         const currentIndex = projects.findIndex(([id]) => id === state.activeProject);
         state.activeProject = projects[(currentIndex + 1) % projects.length][0];
         currentPreviewFile = "";
@@ -4100,7 +4323,9 @@ async function sendAiMessage(event) {
       async function openDeployModal(){
         if(!cloudUser||!cloudReady||!supabaseClient){showToast("Sign in and wait for your projects to finish syncing before deploying.");return;}
         saveEditorValue();
+        const userId=cloudUser.id,projectId=state.activeProject;
         const project=currentProject();if(!project){showToast("Open a project before deploying.");return;}
+        activeDeployment=null;
         const backdrop=document.getElementById("deployBackdrop");
         document.getElementById("deployProjectName").textContent=project.name;
         const sourceMode=document.getElementById("deploySourceMode");
@@ -4121,19 +4346,22 @@ async function sendAiMessage(event) {
         setDeployStatus("Checking this project's deployment…");setDeployUrl("");
         backdrop.hidden=false;
         try{
-          const {data,error}=await supabaseClient.from("orbit_deployments").select("*").eq("user_id",cloudUser.id).eq("project_id",String(state.activeProject)).maybeSingle();
+          const {data,error}=await supabaseClient.from("orbit_deployments").select("*").eq("user_id",userId).eq("project_id",String(projectId)).maybeSingle();
+          if(cloudUser?.id!==userId||state.activeProject!==projectId||state.projects[projectId]!==project)return;
           if(error)throw error;activeDeployment=data;
           if(data){activeDeployment=data;slugInput.value=data.slug;setDeployUrl(data.public_url);updatePreviewAddress();document.getElementById("deployUnpublish").hidden=false;document.getElementById("deploySubmit").textContent="Update website";setDeployStatus("Last published "+new Date(data.updated_at).toLocaleString()+".");}
           else {activeDeployment=null;updatePreviewAddress();setDeployStatus("Ready to publish. Your current editor files will be uploaded.");}
-        }catch(error){activeDeployment=null;updatePreviewAddress();setDeployStatus(error.message||"Could not load deployment details.",true);}
-        finally{document.getElementById("deploySubmit").disabled=false;}
+        }catch(error){if(cloudUser?.id===userId&&state.activeProject===projectId){activeDeployment=null;updatePreviewAddress();setDeployStatus(error.message||"Could not load deployment details.",true);}}
+        finally{if(cloudUser?.id===userId&&state.activeProject===projectId)document.getElementById("deploySubmit").disabled=false;}
       }
       async function deployCurrentProject(event){
         if(event)event.preventDefault();
         if(!cloudUser||!cloudReady||!supabaseClient){setDeployStatus("Sign in before deploying.",true);return;}
         const button=document.getElementById("deploySubmit");if(button.disabled)return;
         saveEditorValue();
+        const userId=cloudUser.id,projectId=state.activeProject;
         const project=currentProject();
+        if(!project){setDeployStatus("Open a project before deploying.",true);return;}
         button.disabled=true;document.getElementById("deployUnpublish").disabled=true;
         try{
           const slug=document.getElementById("deploySlug").value.trim().toLowerCase();
@@ -4143,10 +4371,11 @@ async function sendAiMessage(event) {
           if(sourceMode==="folder"&&!selectedFolder)throw new Error("Choose a folder to deploy.");
           const files=validateDeployFiles(project,selectedFolder);
           setDeployStatus("Publishing "+files.length+" files to GitHub Pages…");
-          const {data,error}=await supabaseClient.functions.invoke("orbit-publish",{body:{action:"deploy",projectId:String(state.activeProject),projectName:project.name,slug,files}});
+          const {data,error}=await supabaseClient.functions.invoke("orbit-publish",{body:{action:"deploy",projectId:String(projectId),projectName:project.name,slug,files}});
+          if(cloudUser?.id!==userId||state.activeProject!==projectId||state.projects[projectId]!==project)return;
           if(error)throw error;
           if(data?.error)throw new Error(data.error);
-          activeDeployment=data.deployment||{slug,public_url:"https://kodelith.github.io/kodelith/"+slug+"/",updated_at:new Date().toISOString()};
+          activeDeployment=data.deployment||{user_id:userId,project_id:projectId,slug,public_url:"https://kodelith.github.io/kodelith/"+slug+"/",updated_at:new Date().toISOString()};
           activeDeployment.public_url=activeDeployment.public_url||"https://kodelith.github.io/kodelith/"+slug+"/";
           setDeployUrl(activeDeployment.public_url);
           document.getElementById("deployUnpublish").hidden=false;
@@ -4155,23 +4384,27 @@ async function sendAiMessage(event) {
           updatePreviewAddress();
           showToast("Website published. Your unique link is ready.");
         }catch(error){
-          console.error("Kodelith GitHub Pages deploy failed:",error);
-          const message=await getDeployErrorMessage(error);
-          setDeployStatus(message,true);
+          if(cloudUser?.id===userId&&state.activeProject===projectId){
+            console.error("Kodelith GitHub Pages deploy failed:",error);
+            const message=await getDeployErrorMessage(error);
+            if(cloudUser?.id===userId&&state.activeProject===projectId)setDeployStatus(message,true);
+          }
         }finally{button.disabled=false;document.getElementById("deployUnpublish").disabled=false;}
       }
       async function unpublishCurrentProject(){
         if(!cloudUser||!supabaseClient||!activeDeployment)return;
+        const userId=cloudUser.id,projectId=state.activeProject,deployment=activeDeployment;
         const deployBackdrop=document.getElementById("deployBackdrop");deployBackdrop.hidden=true;
         const ok=await askForConfirmation({title:"Unpublish website?",description:"Visitors will no longer be able to open this deployed website.",note:"Your Kodelith project and editor files will stay untouched.",confirmText:"Unpublish"});
-        deployBackdrop.hidden=false;if(!ok)return;
+        deployBackdrop.hidden=false;if(!ok||cloudUser?.id!==userId||state.activeProject!==projectId||activeDeployment!==deployment)return;
         const button=document.getElementById("deployUnpublish");button.disabled=true;
         try{
-          const {data,error}=await supabaseClient.functions.invoke("orbit-publish",{body:{action:"unpublish",projectId:String(state.activeProject)}});
+          const {data,error}=await supabaseClient.functions.invoke("orbit-publish",{body:{action:"unpublish",projectId:String(projectId)}});
+          if(cloudUser?.id!==userId||state.activeProject!==projectId||activeDeployment!==deployment)return;
           if(error)throw error;if(data?.error)throw new Error(data.error);
           activeDeployment=null;setDeployUrl("");button.hidden=true;document.getElementById("deploySubmit").textContent="Deploy website";
           setDeployStatus("Website unpublished. Your Kodelith project is safe.");updatePreviewAddress();showToast("Website unpublished.");
-        }catch(error){setDeployStatus(await getDeployErrorMessage(error),true);}
+        }catch(error){if(cloudUser?.id===userId&&state.activeProject===projectId)setDeployStatus(await getDeployErrorMessage(error),true);}
         finally{button.disabled=false;}
       }
 
@@ -4299,67 +4532,108 @@ async function sendAiMessage(event) {
         showToast(`Exported ${files.length} project file${files.length === 1 ? "" : "s"} as a ZIP. Extract it to use your actual HTML, CSS and JavaScript files.`);
       }
 
-      async function importProject(file) {
+            async function importProject(file) {
+        const MAX_IMPORT_BYTES=12*1024*1024;
+        const MAX_IMPORT_FILES=500;
+        const MAX_IMPORT_PATH=180;
+        const isSafeImportedPath=value=>{
+          if(typeof value!=="string"||!value.trim()||value.length>MAX_IMPORT_PATH||value.includes("\0"))return false;
+          const normalized=value.replace(/\\/g,"/");
+          if(normalized.startsWith("/")||normalized.endsWith("/"))return false;
+          return normalized.split("/").every(part=>part&&part!=="."&&part!==".."&&!["__proto__","prototype","constructor"].includes(part.toLowerCase())&&!/[<>:"|?*]/.test(part));
+        };
         try {
-          let projectName = String(file.name || "Imported project").replace(/\\.(?:zip|json)$/i, "").replace(/[-_]+/g," ").trim() || "Imported project";
-          let files = {};
-          if (/\\.zip$/i.test(file.name || "")) {
-            const bytes = new Uint8Array(await file.arrayBuffer());
-            if (bytes.byteLength > 12 * 1024 * 1024) throw new Error("ZIP is too large. Keep project uploads under 12 MB.");
-            const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-            const decoder = new TextDecoder("utf-8", { fatal: true });
-            let offset = 0;
-            while (offset + 30 <= bytes.length && view.getUint32(offset, true) === 0x04034b50) {
-              const flags = view.getUint16(offset + 6, true);
-              const method = view.getUint16(offset + 8, true);
-              const compressedSize = view.getUint32(offset + 18, true);
-              const nameLength = view.getUint16(offset + 26, true);
-              const extraLength = view.getUint16(offset + 28, true);
-              if ((flags & 0x08) || method !== 0) throw new Error("Use an Kodelith-exported ZIP (stored files, no compression).");
-              const nameStart = offset + 30;
-              const dataStart = nameStart + nameLength + extraLength;
-              const dataEnd = dataStart + compressedSize;
-              if (dataEnd > bytes.length) throw new Error("This ZIP is incomplete or invalid.");
-              const rawName = decoder.decode(bytes.subarray(nameStart, nameStart + nameLength));
-              const name = rawName.replace(/\\/g,"/");
-              const parts = name.split("/");
-              if (!name.endsWith("/") && !name.startsWith("/") && !parts.some(part => part === "..") && !name.startsWith("__MACOSX/")) {
-                const extension = name.split(".").pop().toLowerCase();
-                const textExtensions = ["html","htm","css","js","mjs","cjs","json","md","txt","svg","xml","csv","yml","yaml","toml","webmanifest","map"];
-                if (textExtensions.includes(extension)) {
-                  try { files[name] = decoder.decode(bytes.subarray(dataStart,dataEnd)); } catch { /* Skip binary or invalid UTF-8 files. */ }
-                }
-              }
-              offset = dataEnd;
+          if(!file||typeof file.size!=="number")throw new Error("Choose a ZIP or Kodelith project JSON file.");
+          if(file.size>MAX_IMPORT_BYTES)throw new Error("Project uploads must be 12 MB or smaller.");
+          if(Object.keys(state.projects||{}).length>=3) {
+            showToast("You have used all 3 project slots. Delete a project before importing another.");
+            return;
+          }
+          const isZip=/\.zip$/i.test(file.name||"");
+          const isJson=/\.json$/i.test(file.name||"");
+          if(!isZip&&!isJson)throw new Error("Choose a ZIP or Kodelith project JSON backup.");
+          let projectName=String(file.name||"Imported project").replace(/\.(?:zip|json)$/i,"").replace(/[-_]+/g," ").trim()||"Imported project";
+          let files=Object.create(null);
+          let totalContentBytes=0;
+          const acceptFile=(name,content)=>{
+            if(!isSafeImportedPath(name))throw new Error("The import contains an unsafe or invalid file path: "+String(name).slice(0,80));
+            if(Object.hasOwn(files,name))throw new Error("The import contains a duplicate file path: "+name);
+            if(Object.keys(files).length>=MAX_IMPORT_FILES)throw new Error("A project can contain up to 500 files.");
+            totalContentBytes+=new TextEncoder().encode(content).byteLength;
+            if(totalContentBytes>MAX_IMPORT_BYTES)throw new Error("The extracted project contents exceed 12 MB.");
+            files[name]=content;
+          };
+          if(isZip) {
+            const bytes=new Uint8Array(await file.arrayBuffer());
+            const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+            const decoder=new TextDecoder("utf-8",{fatal:true});
+            const textExtensions=["html","htm","css","js","mjs","cjs","json","md","txt","svg","xml","csv","yml","yaml","toml","webmanifest","map"];
+            let offset=0,entryCount=0;
+            while(offset+30<=bytes.length&&view.getUint32(offset,true)===0x04034b50) {
+              const flags=view.getUint16(offset+6,true);
+              const method=view.getUint16(offset+8,true);
+              const compressedSize=view.getUint32(offset+18,true);
+              const nameLength=view.getUint16(offset+26,true);
+              const extraLength=view.getUint16(offset+28,true);
+              if((flags&0x08)||method!==0)throw new Error("Use a Kodelith-exported ZIP (stored files, no compression).");
+              const nameStart=offset+30;
+              const dataStart=nameStart+nameLength+extraLength;
+              const dataEnd=dataStart+compressedSize;
+              if(dataStart>bytes.length||dataEnd>bytes.length)throw new Error("This ZIP is incomplete or invalid.");
+              const rawName=decoder.decode(bytes.subarray(nameStart,nameStart+nameLength));
+              const name=rawName.replace(/\\/g,"/");
+              offset=dataEnd;
+              if(name.endsWith("/")||name.startsWith("__MACOSX/"))continue;
+              if(!isSafeImportedPath(name))throw new Error("The ZIP contains an unsafe or invalid file path.");
+              const extension=name.split(".").pop().toLowerCase();
+              if(!textExtensions.includes(extension))continue;
+              if(++entryCount>MAX_IMPORT_FILES)throw new Error("A project can contain up to 500 files.");
+              let content;
+              try { content=decoder.decode(bytes.subarray(dataStart,dataEnd)); }
+              catch { continue; }
+              acceptFile(name,content);
             }
-            if (!Object.keys(files).length) throw new Error("No supported text files were found in this ZIP.");
+            if(offset+4>bytes.length||view.getUint32(offset,true)!==0x02014b50) {
+              throw new Error("This ZIP is incomplete or invalid (central directory missing).");
+            }
+            if(!Object.keys(files).length)throw new Error("No supported text files were found in this ZIP.");
           } else {
-            const payload = JSON.parse(await file.text());
-            if (!payload || payload.format !== "orbit-project" || !payload.files || typeof payload.files !== "object" || Array.isArray(payload.files)) {
+            const payload=JSON.parse(await file.text());
+            if(!payload||payload.format!=="orbit-project"||!payload.files||typeof payload.files!=="object"||Array.isArray(payload.files)) {
               throw new Error("Choose a valid Kodelith ZIP or Kodelith project JSON backup.");
             }
-            projectName = typeof payload.name === "string" && payload.name.trim() ? payload.name.trim() : projectName;
-            files = Object.fromEntries(Object.entries(payload.files).filter(([name, text]) =>
-              typeof name === "string" && name.trim() && typeof text === "string" && !name.startsWith("/") && !name.split(/[\\\\/]/).includes("..")
-            ));
+            projectName=typeof payload.name==="string"&&payload.name.trim()?payload.name.trim():projectName;
+            if(Object.keys(payload.files).length>MAX_IMPORT_FILES)throw new Error("A project can contain up to 500 files.");
+            for(const [name,content] of Object.entries(payload.files)) {
+              if(typeof content!=="string")throw new Error("The project contains a file with invalid content.");
+              acceptFile(name.replace(/\\/g,"/"),content);
+            }
           }
-          if (!Object.keys(files).length) throw new Error("The project doesn't contain any supported text files.");
-          const id = makeProjectId(projectName);
-          const firstFile = Object.keys(files).find(name => /\\.html?$/i.test(name)) || Object.keys(files)[0];
-          state.projects[id] = { name: projectName, files, activeFile: firstFile, openFiles: [firstFile] };
-          state.activeProject = id;
-          elements.editor.dataset.file = "";
+          if(projectName.length>60)throw new Error("Project names must be 60 characters or fewer.");
+          if(!Object.keys(files).length)throw new Error("The project doesn't contain any supported text files.");
+          const id=makeProjectId(projectName);
+          const firstFile=Object.keys(files).find(name=>/\.html?$/i.test(name))||Object.keys(files)[0];
+          const folders=[];
+          for(const name of Object.keys(files)) {
+            let path="";
+            for(const part of name.split("/").slice(0,-1)) {
+              path=path?path+"/"+part:part;
+              if(!folders.includes(path))folders.push(path);
+            }
+          }
+          state.projects[id]={name:projectName,files,folders,activeFile:firstFile,openFiles:[firstFile]};
+          state.activeProject=id;
+          elements.editor.dataset.file="";
           render();
           scheduleSave();
-          showToast(`Imported ${projectName} with ${Object.keys(files).length} file(s).`);
-        } catch (error) {
-          console.error("Could not import the Kodelith project:", error);
-          showToast(error instanceof SyntaxError ? "That file isn't valid project JSON." : error.message || "Couldn't import the project.");
+          showToast("Imported "+projectName+" with "+Object.keys(files).length+" file(s).");
+        } catch(error) {
+          console.error("Could not import the Kodelith project:",error);
+          showToast(error instanceof SyntaxError?"That file isn't valid project JSON.":error.message||"Couldn't import the project.");
         } finally {
-          elements.importInput.value = "";
+          if(elements.importInput)elements.importInput.value="";
         }
       }
-
 
       function updateVerifiedProfileBadge(){if(!elements.profileButton)return;const old=elements.profileButton.querySelector(".profile-verified-badge");const show=Boolean(profileRecord?.is_verified||profileRecord?.has_shop_badge||String(profileRecord?.username||"").toLowerCase()==="sagar");if(show&&!old){const badge=document.createElement("span");badge.className="profile-verified-badge";badge.textContent="✓";badge.title="Kodelith profile badge";badge.setAttribute("aria-label","Kodelith profile badge");elements.profileButton.append(badge);}else if(!show&&old)old.remove();}
       const feedbackActivity=document.getElementById("feedbackActivity");let feedbackCooldownTimer=0;function feedbackCooldownKey(){return "kodelith-feedback-next-"+String(cloudUser?.id||"guest");}function refreshFeedbackAvailability(){if(feedbackCooldownTimer)clearTimeout(feedbackCooldownTimer);let until=0;try{until=Number(localStorage.getItem(feedbackCooldownKey())||0);}catch{}const remaining=until-Date.now();feedbackActivity.hidden=remaining>0;if(remaining>0){feedbackActivity.title="Feedback available again in 30 minutes";feedbackActivity.setAttribute("aria-label","Feedback temporarily unavailable");feedbackCooldownTimer=setTimeout(refreshFeedbackAvailability,remaining+50);}else{feedbackActivity.title="Send feedback";feedbackActivity.setAttribute("aria-label","Send feedback");}}function startFeedbackCooldown(){try{localStorage.setItem(feedbackCooldownKey(),String(Date.now()+1800000));}catch{}refreshFeedbackAvailability();}refreshFeedbackAvailability();feedbackActivity.addEventListener("click",()=>{if(!cloudUser||!supabaseClient){showToast("Sign in to send feedback.");document.getElementById("authBackdrop").hidden=false;return;}refreshFeedbackAvailability();if(feedbackActivity.hidden)return;document.getElementById("feedbackStatus").textContent="";document.getElementById("feedbackBackdrop").hidden=false;document.getElementById("feedbackMessage").focus();});
@@ -4387,6 +4661,7 @@ async function sendAiMessage(event) {
         root.style.setProperty("--panel-raised", palette.raised);
         root.style.setProperty("--panel-soft", palette.soft);
         root.style.setProperty("--line", palette.line);
+        root.style.setProperty("--line-strong", palette.dark ? "#555b66" : "#c5bddb");
         root.style.setProperty("--muted", palette.muted);
         root.style.setProperty("--text", palette.text);
         root.style.setProperty("--accent", palette.accent);
@@ -4804,6 +5079,7 @@ async function sendAiMessage(event) {
         if (event.source !== elements.preview.contentWindow) return;
         const data = event.data;
         if (!data || typeof data !== "object") return;
+        if (data.projectId !== String(state.activeProject || "default")) return;
         if (data.type === "kodelith-preview-storage") {
           if (typeof data.projectId !== "string" || !data.projectId || !data.store || typeof data.store !== "object" || Array.isArray(data.store)) return;
           try {
@@ -5058,7 +5334,6 @@ async function sendAiMessage(event) {
       window.addEventListener("online", () => {
         if (cloudUser && supabaseClient) void startFriendsPresence();
         if (cloudUser && cloudReady) {
-          cloudSaveDirty = true;
           void saveCloudProjects();
         }
       });

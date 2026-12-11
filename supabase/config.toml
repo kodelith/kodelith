@@ -1,2 +1,17 @@
 [functions.username-login]
 verify_jwt = false
+
+[functions.orbit-publish]
+verify_jwt = false
+
+[functions.orbit-ai]
+verify_jwt = false
+
+[functions.admin-control]
+verify_jwt = false
+
+[functions.password-recovery]
+verify_jwt = false
+
+[functions.kodelith-economy]
+verify_jwt = false

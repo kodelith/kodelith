@@ -3668,16 +3668,17 @@ async function sendAiMessage(event) {
       }
       async function loadChatMessages(showBuffer=false) {
         if(!activeChatPeer||!cloudUser||!supabaseClient)return;
-        const peer=activeChatPeer.id;
+        const userId=cloudUser.id,peer=activeChatPeer.id;
         if(showBuffer)showChatBuffer();
         try{
-          const {data,error}=await supabaseClient.from("friend_messages").select("id,sender_id,recipient_id,content,created_at,read_at").or("and(sender_id.eq."+cloudUser.id+",recipient_id.eq."+peer+"),and(sender_id.eq."+peer+",recipient_id.eq."+cloudUser.id+")").order("created_at",{ascending:true}).limit(200);
+          const {data,error}=await supabaseClient.from("friend_messages").select("id,sender_id,recipient_id,content,created_at,read_at").or("and(sender_id.eq."+userId+",recipient_id.eq."+peer+"),and(sender_id.eq."+peer+",recipient_id.eq."+userId+")").order("created_at",{ascending:true}).limit(200);
+          if(cloudUser?.id!==userId||activeChatPeer?.id!==peer)return;
           if(error)throw error;
-          if(activeChatPeer?.id!==peer)return;
           renderChatMessages(data||[]);await markChatMessagesRead(peer);
         }catch(error){
+          if(cloudUser?.id!==userId||activeChatPeer?.id!==peer)return;
           console.error("Could not load chat:",error);
-          if(activeChatPeer?.id===peer)showChatLoadError();
+          showChatLoadError();
         }
       }
       async function openChat(profile, fromFriends = true) {
@@ -3710,14 +3711,16 @@ async function sendAiMessage(event) {
         event.preventDefault();
         const content=document.getElementById("chatInput").value.trim();
         if(!content||!activeChatPeer||!cloudUser)return;
+        const userId=cloudUser.id,peerId=activeChatPeer.id;
         const button=document.getElementById("chatSend");button.disabled=true;button.setAttribute("aria-busy","true");button.innerHTML='<span class="chat-send-spinner" aria-hidden="true"></span> Sending';
         try{
-          const {error}=await supabaseClient.from("friend_messages").insert({sender_id:cloudUser.id,recipient_id:activeChatPeer.id,content});
+          const {error}=await supabaseClient.from("friend_messages").insert({sender_id:userId,recipient_id:peerId,content});
+          if(cloudUser?.id!==userId||activeChatPeer?.id!==peerId)return;
           if(error)throw error;
           document.getElementById("chatInput").value="";
           await loadChatMessages();
-        }catch(error){console.error("Message send failed:",error);showToast(error.message||"Could not send message.");}
-        finally{button.disabled=false;button.removeAttribute("aria-busy");button.textContent="Send";document.getElementById("chatInput").focus();}
+        }catch(error){if(cloudUser?.id===userId&&activeChatPeer?.id===peerId){console.error("Message send failed:",error);showToast(error.message||"Could not send message.");}}
+        finally{if(cloudUser?.id===userId&&activeChatPeer?.id===peerId){button.disabled=false;button.removeAttribute("aria-busy");button.textContent="Send";document.getElementById("chatInput").focus();}}
       }
 
       async function saveProfile(event) {

@@ -1541,6 +1541,7 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
         if(change){
           const project=state.projects[change.projectId];
           if(!project){aiChangeUndo.push(change);showToast("The project for this AI change no longer exists.");return;}
+          if(state.activeProject===change.projectId)saveEditorValue();
           const conflict=Object.entries(change.after).some(([file,value]) => Object.hasOwn(project.files,file) ? project.files[file]!==value : value!==null);
           if(conflict){aiChangeUndo.push(change);showToast("Undo paused: an AI-edited file changed again. Review it before undoing.");return;}
           for(const [file,value] of Object.entries(change.before)){if(value===null){delete project.files[file];project.openFiles=project.openFiles.filter(item=>item!==file);}else project.files[file]=value;}
@@ -1587,12 +1588,13 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
         if(change){
           const project=state.projects[change.projectId];
           if(!project){aiChangeRedo.push(change);showToast("The project for this AI change no longer exists.");return;}
+          if(state.activeProject===change.projectId)saveEditorValue();
           const conflict=Object.entries(change.before).some(([file,value]) => value===null ? Object.hasOwn(project.files,file) : project.files[file]!==value);
           if(conflict){aiChangeRedo.push(change);showToast("Redo paused: an affected file changed again.");return;}
           for(const [file,value] of Object.entries(change.after)){project.files[file]=value;if(!project.openFiles.includes(file))project.openFiles.push(file);}
           project.activeFile=Object.hasOwn(project.files,change.nextActiveFile)?change.nextActiveFile:Object.keys(project.files)[0];
           aiChangeUndo.push(change);
-          if(state.activeProject===change.projectId){saveEditorValue();render();buildPreview();}
+          if(state.activeProject===change.projectId){render();buildPreview();}
           scheduleSave();showToast("Redid the AI change.");return;
         }
         if(codeMirror)codeMirror.redo();else document.execCommand("redo");

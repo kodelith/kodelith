@@ -1,14 +1,25 @@
 # Kodelith
 
-Kodelith is a browser-based HTML, CSS, and JavaScript editor with a live preview. Projects save in the current browser until you sign in; signed-in projects sync to Supabase.
+Kodelith is a browser-based coding workspace with an HTML, CSS and JavaScript editor, project/file management, responsive live preview, local recovery, and optional account-based cloud sync.
 
-## Supabase setup
+## Repository and production backend
 
-The browser uses the project's publishable key. It is expected to be public; never put a database password, secret key, or service-role key in `index.html`.
+The GitHub repository contains the browser application, desktop wrapper, core database bootstrap, tracked Supabase migrations, and Edge Function source. The live production Supabase project has additional historical schema and migrations; **the checked-in `supabase/setup.sql` is a core bootstrap, not a complete production database export**. A fresh Supabase project will need the full current schema, policies, triggers, and migration history before every account, social, deployment, Bin, and economy feature can work.
 
-1. In Supabase, open **SQL Editor**, paste and run [`supabase/setup.sql`](supabase/setup.sql).
-2. In **Authentication → URL Configuration**, set the Site URL to `https://kodelith.github.io/kodelith/` and add that URL to the redirect URL allowlist.
-3. Keep the **Email** provider enabled and turn off **Confirm email** in **Authentication → Sign In / Providers**. Users can create an account and sign in with only their email and password; signup does not send a confirmation email. Configure custom SMTP in **Authentication → SMTP Settings** if you want password reset emails delivered to users.
-4. Upload the updated `index.html`, `README.md`, and `supabase/setup.sql` to the GitHub repository that publishes the Pages site. Pages will redeploy from its configured branch.
+Do not use this partial bootstrap as a replacement for an existing production database. It does not delete users or project rows, but it is not a full backup or migration plan.
 
-The SQL enables row-level security so authenticated users can only read or change their own projects. It also removes the old username-based signup trigger; existing accounts and their project data remain intact.
+## Authentication and Edge Functions
+
+Kodelith uses issued usernames and an invitation-based activation flow. Users sign in with their username and password through the `username-login` Edge Function; it is not ordinary public email/password signup. Password recovery is handled through `password-recovery` and an Operator-issued one-time PIN. Admin-only functions validate the signed-in user and the server-side admin role themselves.
+
+The tracked Edge Function entrypoints are under `supabase/functions/`. The functions that perform their own bearer-token checks are configured with `verify_jwt = false`; each function must continue to validate the caller before accessing privileged data. Never put a Supabase service-role key, secret key, GitHub token, or database password in browser code or a public repository.
+
+## Local checks
+
+The browser app is static and can be published with GitHub Pages. The desktop wrapper uses Electron. The `.github/workflows/` directory contains automated source checks and desktop build workflows.
+
+The Supabase publish function requires its configured GitHub token in Supabase Function Secrets. Keep both configured GitHub Pages origins in the relevant function CORS allowlists when changing the canonical site host.
+
+## Backups and user data
+
+Browser workspaces are stored locally and signed-in projects synchronize to the user's Supabase account. Keep the existing database, account, and project data when deploying code updates. Database migrations should be additive or narrowly scoped; never replace the live database with a fresh bootstrap when upgrading Kodelith.

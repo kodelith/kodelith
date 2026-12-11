@@ -853,6 +853,23 @@ button.addEventListener("click", () => {
         if(previousUserId && previousUserId !== userId) {
           fileDeletionUndo.length=0;fileDeletionRedo.length=0;
           aiChangeUndo.length=0;aiChangeRedo.length=0;
+          stopFriendsPresence();
+          if(chatRefreshTimer){clearInterval(chatRefreshTimer);chatRefreshTimer=null;}
+          if(friendSearchTimer){clearTimeout(friendSearchTimer);friendSearchTimer=null;}
+          chatReturnToFriends=false;activeChatPeer=null;chatLastMessageId="";
+          friendRequestRows=[];friendProfilesById.clear();friendLatestMessagesById.clear();
+          profileRecord=null;profileViewOwnerId=null;profilePreviewRows=[];
+          acceptedFriendProfilesById=new Map();onlinePresenceById=new Map();onlineFriendProfile=null;
+          adminAccess=false;adminUsersCache=[];
+          document.getElementById("adminActivity").hidden=true;
+          const unreadDot=document.getElementById("friendsUnreadDot");if(unreadDot)unreadDot.hidden=true;
+          for(const id of ["friendsBackdrop","chatBackdrop","friendPreviewBackdrop","profileBackdrop","profileEditBackdrop","settingsBackdrop","adminBackdrop","authBackdrop"]){
+            const layer=document.getElementById(id);if(layer)layer.hidden=true;
+          }
+          const friendFrame=document.getElementById("friendPreviewFrame");if(friendFrame)friendFrame.srcdoc="";
+          document.getElementById("chatMessages").replaceChildren();
+          document.getElementById("chatInput").value="";
+          renderPinnedFriendShortcut();
         }
         const mayReuseLocalWorkspace = !previousUserId || previousUserId === userId;
         const localWorkspace = mayReuseLocalWorkspace ? state : { activeProject: "", projects: {} };
@@ -2753,8 +2770,12 @@ async function sendAiMessage(event) {
       async function refreshAdminAccess() {
         const button=document.getElementById("adminActivity");
         if(!button||!supabaseClient||!cloudUser){adminAccess=false;if(button)button.hidden=true;return false;}
-        try{const {data,error}=await supabaseClient.auth.getUser();const user=data?.user;adminAccess=!error&&user?.id===ADMIN_OWNER_ID&&user?.app_metadata?.role==="admin";}
-        catch{adminAccess=false;}
+        const userId=cloudUser.id;
+        let isAdmin=false;
+        try{const {data,error}=await supabaseClient.auth.getUser();const user=data?.user;isAdmin=!error&&user?.id===ADMIN_OWNER_ID&&user?.app_metadata?.role==="admin";}
+        catch{isAdmin=false;}
+        if(cloudUser?.id!==userId)return false;
+        adminAccess=isAdmin;
         button.hidden=!adminAccess;if(!adminAccess)document.getElementById("adminBackdrop").hidden=true;return adminAccess;
       }
       function renderAdminStats(stats){
@@ -3211,13 +3232,15 @@ async function sendAiMessage(event) {
       }
       async function refreshProfileAvatar() {
         if (!cloudUser || !supabaseClient) return;
+        const userId=cloudUser.id;
         const fallback=String(cloudUser.email || "").split("@")[0].slice(0,24);
         renderProfileAvatar(profileRecord && profileRecord.avatar_url, profileRecord && (profileRecord.display_name || profileRecord.username) || fallback);
         try {
-          const {data,error}=await supabaseClient.from("profiles").select("username,display_name,avatar_url,is_verified,has_shop_badge").eq("id",cloudUser.id).maybeSingle();
+          const {data,error}=await supabaseClient.from("profiles").select("username,display_name,avatar_url,is_verified,has_shop_badge").eq("id",userId).maybeSingle();
           if(error) throw error;
+          if(cloudUser?.id!==userId)return;
           if(data) { profileRecord={...(profileRecord||{}),...data}; renderProfileAvatar(data.avatar_url,data.display_name||data.username||fallback); updateVerifiedProfileBadge(); }
-        } catch(error) { console.warn("Could not load profile avatar:",error); }
+        } catch(error) { if(cloudUser?.id===userId)console.warn("Could not load profile avatar:",error); }
       }
 
       function renderProfileView() {
@@ -3594,7 +3617,9 @@ async function sendAiMessage(event) {
       async function refreshUnreadMessageBadge() {
         const dot=document.getElementById("friendsUnreadDot");if(!dot)return;
         if(!cloudUser||!supabaseClient){dot.hidden=true;return;}
-        const {count,error}=await supabaseClient.from("friend_messages").select("id",{count:"exact",head:true}).eq("recipient_id",cloudUser.id).is("read_at",null);
+        const userId=cloudUser.id;
+        const {count,error}=await supabaseClient.from("friend_messages").select("id",{count:"exact",head:true}).eq("recipient_id",userId).is("read_at",null);
+        if(cloudUser?.id!==userId)return;
         if(error){console.warn("Unread message count unavailable:",error);return;}
         dot.hidden=!(count>0);
         const button=document.getElementById("friendsActivity");button.title=count>0?count+" unread message"+(count===1?"":"s"):"Friends";button.setAttribute("aria-label",button.title);

@@ -49,34 +49,45 @@
         return deviceBackupDatabasePromise;
       }
 
+      const DEVICE_BACKUP_FALLBACK_PREFIX = "kodelith-device-backup-v1:";
       async function writeDeviceBackup(key, workspace) {
         if (!workspace || !workspace.projects) return false;
+        let snapshot;
+        try { snapshot = { savedAt: Date.now(), workspace: JSON.parse(JSON.stringify(workspace)) }; }
+        catch (error) { console.warn("Kodelith could not serialize a device backup:", error); return false; }
         const db = await openDeviceBackupDatabase();
-        if (!db) return false;
-        return new Promise(resolve => {
-          try {
-            const tx = db.transaction(DEVICE_BACKUP_STORE, "readwrite");
-            tx.objectStore(DEVICE_BACKUP_STORE).put({ savedAt: Date.now(), workspace: JSON.parse(JSON.stringify(workspace)) }, key);
-            tx.oncomplete = () => resolve(true);
-            tx.onerror = tx.onabort = () => { console.warn("Kodelith device backup write failed:", tx.error); resolve(false); };
-          } catch (error) { console.warn("Kodelith device backup write failed:", error); resolve(false); }
-        });
+        if (db) {
+          const stored = await new Promise(resolve => {
+            try {
+              const tx = db.transaction(DEVICE_BACKUP_STORE, "readwrite");
+              tx.objectStore(DEVICE_BACKUP_STORE).put(snapshot, key);
+              tx.oncomplete = () => resolve(true);
+              tx.onerror = tx.onabort = () => { console.warn("Kodelith device backup write failed:", tx.error); resolve(false); };
+            } catch (error) { console.warn("Kodelith device backup write failed:", error); resolve(false); }
+          });
+          if (stored) return true;
+        }
+        try { localStorage.setItem(DEVICE_BACKUP_FALLBACK_PREFIX + key, JSON.stringify(snapshot)); return true; }
+        catch (error) { console.warn("Kodelith fallback device backup failed:", error); return false; }
       }
 
       async function readDeviceBackup(key) {
         const db = await openDeviceBackupDatabase();
-        if (!db) return null;
-        return new Promise(resolve => {
-          try {
-            const tx = db.transaction(DEVICE_BACKUP_STORE, "readonly");
-            const request = tx.objectStore(DEVICE_BACKUP_STORE).get(key);
-            request.onsuccess = () => {
-              const value = request.result;
-              resolve(value && value.workspace && value.workspace.projects && typeof value.workspace.projects === "object" ? value.workspace : null);
-            };
-            request.onerror = () => resolve(null);
-          } catch { resolve(null); }
-        });
+        if (db) {
+          const stored = await new Promise(resolve => {
+            try {
+              const tx = db.transaction(DEVICE_BACKUP_STORE, "readonly");
+              const request = tx.objectStore(DEVICE_BACKUP_STORE).get(key);
+              request.onsuccess = () => resolve(request.result || null);
+              request.onerror = () => resolve(null);
+            } catch { resolve(null); }
+          });
+          if (stored?.workspace?.projects && typeof stored.workspace.projects === "object") return stored.workspace;
+        }
+        try {
+          const fallback = JSON.parse(localStorage.getItem(DEVICE_BACKUP_FALLBACK_PREFIX + key) || "null");
+          return fallback?.workspace?.projects && typeof fallback.workspace.projects === "object" ? fallback.workspace : null;
+        } catch { return null; }
       }
 
       function scheduleDeviceBackup() {
@@ -1468,10 +1479,8 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
         const ok=await askForConfirmation({title:"Delete this file?",description:`Delete "${file}" from this project?`,note:"This moves the file to Settings → Bin. You can restore it later.",confirmText:"Delete file",destructive:true});
         if(!ok||!Object.hasOwn(project.files,file))return;
         const fileContent=String(project.files[file]??"");
-        if(fileContent.trim().length>0){
-          try { await addTrashItem({kind:"file",project_id:state.activeProject,project_name:project.name,file_name:file,content:fileContent}); }
-          catch(error) { showToast("The file was not deleted because its Bin backup could not be saved."); return; }
-        }
+        try { await addTrashItem({kind:"file",project_id:state.activeProject,project_name:project.name,file_name:file,content:fileContent}); }
+        catch(error) { console.error("Kodelith Bin backup failed:",error); showToast("The file was not deleted because its Bin backup could not be saved."); return; }
         fileDeletionUndo.push({projectId:state.activeProject,file,content:project.files[file],openFiles:[...project.openFiles],activeFile:project.activeFile});fileDeletionRedo.length=0;
         delete project.files[file];project.openFiles=project.openFiles.filter(x=>x!==file);
         if(project.activeFile===file){project.activeFile=project.openFiles.at(-1)||Object.keys(project.files)[0]||"";elements.editor.dataset.file="";}
@@ -2825,13 +2834,19 @@ async function sendAiMessage(event) {
         try { const items=JSON.parse(localStorage.getItem(localTrashKey())||"[]"); return Array.isArray(items)?items.filter(item=>new Date(item.expires_at).getTime()>Date.now()):[]; }
         catch { return []; }
       }
-      function writeLocalTrash(items) { try { localStorage.setItem(localTrashKey(),JSON.stringify(items)); } catch(error) { console.warn("Could not save local Bin:",error); } }
+      function writeLocalTrash(items) {
+        try { localStorage.setItem(localTrashKey(),JSON.stringify(items)); return true; }
+        catch(error) { console.warn("Could not save local Bin:",error); return false; }
+      }
       async function addTrashItem(item) {
         const record={...item,deleted_at:new Date().toISOString(),expires_at:new Date(Date.now()+7*86400000).toISOString()};
         if(cloudUser && cloudReady && supabaseClient) {
           const {error}=await supabaseClient.from("trash_items").insert({user_id:cloudUser.id,kind:record.kind,project_id:String(record.project_id),project_name:record.project_name,file_name:record.file_name||null,content:record.content??null,project_data:record.project_data??null,deleted_at:record.deleted_at,expires_at:record.expires_at});
           if(error) throw error;
-        } else { const items=readLocalTrash(); items.unshift({...record,local_id:crypto.randomUUID()}); writeLocalTrash(items); }
+        } else {
+          const items=readLocalTrash(); items.unshift({...record,local_id:crypto.randomUUID()});
+          if(!writeLocalTrash(items)) throw new Error("Browser storage is full or unavailable; the Bin backup could not be saved.");
+        }
       }
       function formatTrashDate(value) {
         const date=new Date(value); return Number.isNaN(date.getTime())?"Unknown":date.toLocaleString();
@@ -3879,7 +3894,7 @@ async function sendAiMessage(event) {
         const project=currentProject();const files=Object.keys(project.files).filter(f=>f.startsWith(folderPath+"/"));
         const ok=await askForConfirmation({title:"Delete folder?",description:"Delete "+folderPath+" and its "+files.length+" file(s)?",note:"Files are moved to Settings → Bin when supported.",confirmText:"Delete folder",destructive:true});
         if(!ok)return;
-        for(const file of files){try{await addTrashItem({kind:"file",project_id:state.activeProject,project_name:project.name,file_name:file,file_content:project.files[file]});}catch(error){showToast("Folder was not deleted because its Bin backup failed.");return;}}
+        for(const file of files){try{await addTrashItem({kind:"file",project_id:state.activeProject,project_name:project.name,file_name:file,content:String(project.files[file]??"")});}catch(error){console.error("Kodelith folder Bin backup failed:",error);showToast("Folder was not deleted because its Bin backup failed. No folder files were removed.");return;}}
         for(const file of files)delete project.files[file];
         project.openFiles=project.openFiles.filter(f=>!f.startsWith(folderPath+"/"));
         if(project.activeFile.startsWith(folderPath+"/"))project.activeFile=Object.keys(project.files)[0]||"";

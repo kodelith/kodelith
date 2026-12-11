@@ -1621,6 +1621,24 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
       .settings-row{flex-direction:column;align-items:stretch;gap:10px}
       .settings-row > button.settings-tab{width:100%}
     }
+
+    .preview-fullscreen-button{flex:0 0 auto;min-width:30px;padding:0 8px;font-size:18px;line-height:1}
+    .preview-area:fullscreen,.preview-area:-webkit-full-screen{
+      position:fixed!important;inset:0!important;z-index:2147483000!important;
+      display:flex!important;flex-direction:column!important;width:100vw!important;height:100vh!important;
+      max-width:none!important;max-height:none!important;margin:0!important;border:0!important;
+      border-radius:0!important;background:var(--bg)!important;
+    }
+    .preview-area:fullscreen .preview-toolbar,.preview-area:-webkit-full-screen .preview-toolbar{
+      flex:0 0 auto;min-height:42px;padding:6px 12px;
+    }
+    .preview-area:fullscreen .preview-frame-wrap,.preview-area:-webkit-full-screen .preview-frame-wrap{
+      flex:1 1 auto;min-height:0;height:auto!important;max-height:none!important;
+    }
+    .preview-area:fullscreen .preview-frame,.preview-area:-webkit-full-screen .preview-frame{
+      display:block;width:100%!important;height:100%!important;max-height:none!important;border:0!important;
+    }
+    .preview-area:fullscreen .preview-dimensions,.preview-area:-webkit-full-screen .preview-dimensions{display:none}
   </style>
 
   <style id="kodelith-layout-polish-v2">
@@ -1893,6 +1911,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
               <option value="390x844">Mobile · 390 × 844</option>
               <option value="add-device">＋ Add device size…</option>
             </select>
+            <button class="toolbar-button preview-fullscreen-button" id="previewFullscreenButton" type="button" title="Fullscreen preview" aria-label="Fullscreen preview" aria-pressed="false">⛶</button>
           </div>
           <div class="preview-frame-wrap">
             <iframe class="preview-frame" id="previewFrame" title="Live project preview" scrolling="yes" sandbox="allow-scripts allow-popups"></iframe>

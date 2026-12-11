@@ -857,6 +857,7 @@ button.addEventListener("click", () => {
           if(chatRefreshTimer){clearInterval(chatRefreshTimer);chatRefreshTimer=null;}
           if(friendSearchTimer){clearTimeout(friendSearchTimer);friendSearchTimer=null;}
           chatReturnToFriends=false;activeChatPeer=null;chatLastMessageId="";
+          friendsHubRequestSequence++;
           friendRequestRows=[];friendProfilesById.clear();friendLatestMessagesById.clear();
           profileRecord=null;profileViewOwnerId=null;profilePreviewRows=[];
           acceptedFriendProfilesById=new Map();onlinePresenceById=new Map();onlineFriendProfile=null;
@@ -986,6 +987,7 @@ button.addEventListener("click", () => {
         if (chatRefreshTimer) { clearInterval(chatRefreshTimer); chatRefreshTimer = null; }
         chatReturnToFriends = false;
         activeChatPeer = null;
+        friendsHubRequestSequence++;
         friendRequestRows = [];
         cloudUser = null;
         const unreadDot = document.getElementById("friendsUnreadDot");
@@ -2894,6 +2896,7 @@ async function sendAiMessage(event) {
       let friendProfilesById = new Map();
       let friendLatestMessagesById = new Map();
       let friendSearchTimer = null;
+      let friendsHubRequestSequence = 0;
       let activeChatPeer = null;
       let chatRefreshTimer = null;
       let unreadMessageTimer = null;
@@ -3276,27 +3279,35 @@ async function sendAiMessage(event) {
       }
       async function openProfile(userId=cloudUser?.id) {
         if(!cloudUser||!supabaseClient||!userId){showToast("Sign in to view Kodelith profiles.");return;}
+        const viewerId=cloudUser.id;
         profileViewOwnerId=userId;profilePreviewRows=[];
         const backdrop=document.getElementById("profileBackdrop");backdrop.hidden=false;
         document.getElementById("profileViewProjects").innerHTML='<div class="friends-empty">Loading website previews…</div>';
         try{
           const {data,error}=await supabaseClient.from("profiles").select("id,username,display_name,bio,avatar_url,featured_project_ids,is_verified,has_shop_badge").eq("id",userId).maybeSingle();
+          if(cloudUser?.id!==viewerId||profileViewOwnerId!==userId)return;
           if(error)throw error;if(!data)throw new Error("This Kodelith profile could not be found.");profileRecord=data;
-          if(userId===cloudUser.id)await syncProfileWebsitePreviews(Array.isArray(data.featured_project_ids)?data.featured_project_ids:[]);
+          if(userId===viewerId) {
+            await syncProfileWebsitePreviews(Array.isArray(data.featured_project_ids)?data.featured_project_ids:[]);
+            if(cloudUser?.id!==viewerId||profileViewOwnerId!==userId)return;
+          }
           const previews=await supabaseClient.from("profile_project_previews").select("id,project_id,project_name,preview_html,updated_at").eq("user_id",userId).order("updated_at",{ascending:false});
+          if(cloudUser?.id!==viewerId||profileViewOwnerId!==userId)return;
           if(previews.error)throw previews.error;profilePreviewRows=previews.data||[];
-        }catch(error){console.error("Could not load Kodelith profile:",error);showToast(error.message||"Couldn't load this profile.");}
-        renderProfileView();
+        }catch(error){if(cloudUser?.id===viewerId&&profileViewOwnerId===userId){console.error("Could not load Kodelith profile:",error);showToast(error.message||"Couldn't load this profile.");}}
+        if(cloudUser?.id===viewerId&&profileViewOwnerId===userId)renderProfileView();
       }
 
       async function openEditProfile() {
         if (!cloudUser || !supabaseClient) { showToast("Sign in to set up your Kodelith profile."); return; }
+        const userId=cloudUser.id;
         elements.profileEditBackdrop.hidden = false;
         elements.profileStatus.textContent = "Loading profile…";
         elements.profileSave.disabled = true;
         const fallbackUsername = String(cloudUser.email || "").split("@")[0].slice(0,24);
         try {
-          const result = await supabaseClient.from("profiles").select("username,display_name,bio,avatar_url,featured_project_ids,display_name_change_count,display_name_changed_at").eq("id",cloudUser.id).maybeSingle();
+          const result = await supabaseClient.from("profiles").select("username,display_name,bio,avatar_url,featured_project_ids,display_name_change_count,display_name_changed_at").eq("id",userId).maybeSingle();
+          if (cloudUser?.id!==userId)return;
           if (result.error) throw result.error;
           profileRecord = result.data || {username:fallbackUsername};
           elements.profileUsername.value = profileRecord.username || fallbackUsername;
@@ -3307,9 +3318,11 @@ async function sendAiMessage(event) {
           renderProfileAvatar(profileRecord.avatar_url, profileRecord.display_name || profileRecord.username || fallbackUsername);
           elements.profileStatus.textContent = "Edit your profile details below.";
         } catch (error) {
-          console.error("Could not load Kodelith profile:",error);
-          elements.profileStatus.textContent = "Could not load your profile. Please try again."; 
-        } finally { elements.profileSave.disabled = false; }
+          if(cloudUser?.id===userId) {
+            console.error("Could not load Kodelith profile:",error);
+            elements.profileStatus.textContent = "Could not load your profile. Please try again.";
+          }
+        } finally { if(cloudUser?.id===userId)elements.profileSave.disabled = false; }
       }
 
       function buildShareablePreview(project) {
@@ -3514,9 +3527,10 @@ async function sendAiMessage(event) {
         row.append(avatar,info,action);return row;
       }
       function relationForFriend(userId){return friendRequestRows.find(row=>(row.sender_id===userId&&row.recipient_id===cloudUser.id)||(row.recipient_id===userId&&row.sender_id===cloudUser.id))||null;}
-      async function fetchFriendProfiles(ids) {
+      async function fetchFriendProfiles(ids, expectedUserId=cloudUser?.id) {
         if(!ids.length)return [];
         const {data,error}=await supabaseClient.from("profiles").select("id,username,display_name,bio,avatar_url,created_at").in("id",ids);
+        if(cloudUser?.id!==expectedUserId)return [];
         if(error)throw error;
         for(const profile of data||[])friendProfilesById.set(profile.id,profile);
         return data||[];
@@ -3528,26 +3542,30 @@ async function sendAiMessage(event) {
       }
       async function loadFriendsHub(searchTerm="") {
         if(!cloudUser||!supabaseClient){showToast("Sign in to use Friends.");return;}
+        const userId=cloudUser.id,requestSequence=++friendsHubRequestSequence;
+        const isCurrentRequest=()=>cloudUser?.id===userId&&friendsHubRequestSequence===requestSequence;
         const searchList=document.getElementById("friendSearchResults");searchList.replaceChildren();
         const loading=document.createElement("div");loading.className="friends-empty";loading.textContent="Finding creators…";searchList.append(loading);
         try{
-          const {data:relations,error}=await supabaseClient.from("friend_requests").select("id,sender_id,recipient_id,status,created_at").or("sender_id.eq."+cloudUser.id+",recipient_id.eq."+cloudUser.id).order("created_at",{ascending:false});
+          const {data:relations,error}=await supabaseClient.from("friend_requests").select("id,sender_id,recipient_id,status,created_at").or("sender_id.eq."+userId+",recipient_id.eq."+userId).order("created_at",{ascending:false});
+          if(!isCurrentRequest())return;
           if(error)throw error;friendRequestRows=relations||[];
-          const relatedIds=[...new Set(friendRequestRows.map(row=>row.sender_id===cloudUser.id?row.recipient_id:row.sender_id))];
+          const relatedIds=[...new Set(friendRequestRows.map(row=>row.sender_id===userId?row.recipient_id:row.sender_id))];
           const pending=friendRequestRows.filter(row=>row.status==="pending");
           const accepted=friendRequestRows.filter(row=>row.status==="accepted");
-          const otherProfiles=await fetchFriendProfiles(relatedIds);
+          const otherProfiles=await fetchFriendProfiles(relatedIds,userId);
+          if(!isCurrentRequest())return;
           const byId=new Map(otherProfiles.map(profile=>[profile.id,profile]));
-          const acceptedProfiles=accepted.map(row=>byId.get(row.sender_id===cloudUser.id?row.recipient_id:row.sender_id)).filter(Boolean);
+          const acceptedProfiles=accepted.map(row=>byId.get(row.sender_id===userId?row.recipient_id:row.sender_id)).filter(Boolean);
           acceptedFriendProfilesById=new Map(acceptedProfiles.map(profile=>[profile.id,profile]));
           renderOnlineFriendShortcut();
           renderPinnedFriendShortcut();
           friendLatestMessagesById=new Map();
-          const incoming=pending.filter(row=>row.recipient_id===cloudUser.id);
-          const outgoing=pending.filter(row=>row.sender_id===cloudUser.id);
+          const incoming=pending.filter(row=>row.recipient_id===userId);
+          const outgoing=pending.filter(row=>row.sender_id===userId);
           fillFriendList("incomingFriendRequests",incoming.map(row=>byId.get(row.sender_id)).filter(Boolean),"request");
           fillFriendList("outgoingFriendRequests",outgoing.map(row=>byId.get(row.recipient_id)).filter(Boolean),"request");
-          const acceptedProfilesForList=accepted.map(row=>byId.get(row.sender_id===cloudUser.id?row.recipient_id:row.sender_id)).filter(Boolean);
+          const acceptedProfilesForList=accepted.map(row=>byId.get(row.sender_id===userId?row.recipient_id:row.sender_id)).filter(Boolean);
           fillFriendList("friendsList",acceptedProfilesForList,"friend");
           renderPinnedFriendShortcut();
           document.getElementById("friendRequestCount").textContent=String(incoming.length);
@@ -3556,16 +3574,22 @@ async function sendAiMessage(event) {
             document.getElementById("friendSearchTitle").textContent="SEARCH RESULTS";
             const term=searchTerm.replace(/[^a-zA-Z0-9_]/g,"").slice(0,24);
             if(!term){fillFriendList("friendSearchResults",[]);return;}
-            const {data,error:searchError}=await supabaseClient.from("profiles").select("id,username,display_name,avatar_url,created_at").or("username.ilike.%"+term+"%,display_name.ilike.%"+term+"%").neq("id",cloudUser.id).order("username").limit(15);
+            const {data,error:searchError}=await supabaseClient.from("profiles").select("id,username,display_name,avatar_url,created_at").or("username.ilike.%"+term+"%,display_name.ilike.%"+term+"%").neq("id",userId).order("username").limit(15);
+            if(!isCurrentRequest())return;
             if(searchError)throw searchError;
             fillFriendList("friendSearchResults",data||[]);
           }else{
             document.getElementById("friendSearchTitle").textContent="PEOPLE YOU MAY KNOW";
-            const {data,error:suggestError}=await supabaseClient.from("profiles").select("id,username,display_name,avatar_url,created_at").neq("id",cloudUser.id).order("created_at",{ascending:false}).limit(20);
+            const {data,error:suggestError}=await supabaseClient.from("profiles").select("id,username,display_name,avatar_url,created_at").neq("id",userId).order("created_at",{ascending:false}).limit(20);
+            if(!isCurrentRequest())return;
             if(suggestError)throw suggestError;
             fillFriendList("friendSearchResults",(data||[]).filter(profile=>!relationForFriend(profile.id)).slice(0,8));
           }
-        }catch(error){console.error("Friends could not load:",error);searchList.replaceChildren();const message=document.createElement("div");message.className="friends-empty";message.textContent=error.message||"Could not load Friends.";searchList.append(message);}
+        }catch(error){
+          if(!isCurrentRequest())return;
+          console.error("Friends could not load:",error);searchList.replaceChildren();
+          const message=document.createElement("div");message.className="friends-empty";message.textContent=error.message||"Could not load Friends.";searchList.append(message);
+        }
       }
       async function sendFriendRequest(userId) {
         if(!userId||userId===cloudUser?.id)return;

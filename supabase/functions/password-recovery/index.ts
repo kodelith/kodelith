@@ -13,6 +13,7 @@ function cors(origin: string | null) {
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Vary": "Origin",
     "Content-Type": "application/json",
+    "Cache-Control": "no-store",
   };
 }
 function reply(status: number, body: Record<string, unknown>, headers: Record<string, string>) {
@@ -37,7 +38,7 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { autoRefreshToken: false, persistSession: false } });
 
   if (action === "request") {
-    if (!validUsername(body.username)) return reply(200, { ok: true, message: "If the account exists, a reset request can be reviewed by the Operator." }, headers);
+    if (!validUsername(body.username)) return reply(200, { ok: true, message: "If your account exists, a reset request can be reviewed by the Operator. Ask the Operator for a one-time PIN." }, headers);
     const usernameKey = body.username.trim().toLowerCase();
     const { data: profile, error: profileError } = await admin.from("profiles").select("id").eq("username_key", usernameKey).maybeSingle();
     if (profileError) return reply(503, { error: "Could not submit the reset request. Try again later." }, headers);
@@ -50,7 +51,7 @@ Deno.serve(async (req: Request) => {
         if (error) return reply(503, { error: "Could not submit the reset request. Try again later." }, headers);
       }
     }
-    return reply(200, { ok: true, message: "If the account exists, a reset request can be reviewed by the Operator. Ask the Operator for a one-time PIN." }, headers);
+    return reply(200, { ok: true, message: "If your account exists, a reset request can be reviewed by the Operator. Ask the Operator for a one-time PIN." }, headers);
   }
 
   if (action === "reset") {
@@ -63,24 +64,30 @@ Deno.serve(async (req: Request) => {
     const usernameKey = username.toLowerCase();
     const { data: profile, error: profileError } = await admin.from("profiles").select("id").eq("username_key", usernameKey).maybeSingle();
     if (profileError || !profile) return reply(400, { error: "The username or PIN is invalid or expired." }, headers);
-    const { data: request, error: requestError } = await admin.from("kodelith_password_reset_requests").select("id,pin_hash,expires_at,attempts,status").eq("username_key", usernameKey).eq("status", "pin_issued").order("issued_at", { ascending: false }).limit(1).maybeSingle();
-    if (requestError || !request || !request.pin_hash) return reply(400, { error: "The username or PIN is invalid or expired." }, headers);
-    if (new Date(request.expires_at || 0).getTime() < Date.now() || Number(request.attempts) >= 5) {
-      await admin.from("kodelith_password_reset_requests").update({ status: "expired" }).eq("id", request.id);
-      return reply(400, { error: "The PIN has expired. Ask the Operator for a new one." }, headers);
-    }
-    const nextAttempts = Number(request.attempts || 0) + 1;
     const suppliedHash = await hashPin(pin);
-    if (suppliedHash !== request.pin_hash) {
-      await admin.from("kodelith_password_reset_requests").update({ attempts: nextAttempts, status: nextAttempts >= 5 ? "expired" : "pin_issued" }).eq("id", request.id).eq("status", "pin_issued");
-      return reply(400, { error: nextAttempts >= 5 ? "Too many incorrect PIN attempts. Ask the Operator for a new PIN." : "The username or PIN is invalid." }, headers);
+    const { data: consumed, error: consumeError } = await admin.rpc("kodelith_consume_password_reset_pin", {
+      p_username_key: usernameKey,
+      p_pin_hash: suppliedHash,
+    });
+    if (consumeError) {
+      console.error("Could not consume password reset PIN:", consumeError.message);
+      return reply(503, { error: "Password recovery is temporarily unavailable. Please try again." }, headers);
     }
+    const result = Array.isArray(consumed) ? consumed[0] : consumed;
+    if (!result?.matched) {
+      const attempts = Number(result?.attempts || 0);
+      return reply(400, {
+        error: attempts >= 5
+          ? "Too many incorrect PIN attempts. Ask the Operator for a new PIN."
+          : "The username or PIN is invalid or expired.",
+      }, headers);
+    }
+    // The database consumes the PIN atomically before the Auth password update.
     const { error: updateError } = await admin.auth.admin.updateUserById(profile.id, { password });
     if (updateError) {
       console.error("Password reset update failed:", updateError.message);
-      return reply(503, { error: "Password could not be updated. Please ask the Operator to issue a new PIN." }, headers);
+      return reply(503, { error: "Password could not be updated. Ask the Operator for a new PIN and try again." }, headers);
     }
-    await admin.from("kodelith_password_reset_requests").update({ status: "completed", used_at: new Date().toISOString(), pin_hash: null }).eq("id", request.id).eq("status", "pin_issued");
     return reply(200, { ok: true, message: "Password updated. You can now sign in with your new password." }, headers);
   }
 
@@ -107,8 +114,9 @@ Deno.serve(async (req: Request) => {
     const pin = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
     const pinHash = await hashPin(pin);
     const expiresAt = new Date(Date.now() + 2 * 60 * 1000).toISOString();
-    const { error: updateError } = await admin.from("kodelith_password_reset_requests").update({ status: "pin_issued", pin_hash: pinHash, expires_at: expiresAt, issued_at: new Date().toISOString(), attempts: 0 }).eq("id", requestId).eq("status", "pending");
+    const { data: issued, error: updateError } = await admin.from("kodelith_password_reset_requests").update({ status: "pin_issued", pin_hash: pinHash, expires_at: expiresAt, issued_at: new Date().toISOString(), attempts: 0 }).eq("id", requestId).eq("status", "pending").select("id").maybeSingle();
     if (updateError) return reply(503, { error: "Could not issue a PIN." }, headers);
+    if (!issued) return reply(409, { error: "This reset request was already handled. Refresh the Operator panel." }, headers);
     return reply(200, { ok: true, username: profile.username, pin, expiresAt }, headers);
   }
   return reply(400, { error: "Unknown action." }, headers);

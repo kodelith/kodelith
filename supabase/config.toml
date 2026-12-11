@@ -1,2 +1,8 @@
 [functions.username-login]
 verify_jwt = false
+
+[functions.orbit-publish]
+verify_jwt = false
+
+[functions.orbit-ai]
+verify_jwt = false

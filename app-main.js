@@ -2169,18 +2169,79 @@ async function sendAiMessage(event) {
         if (!source.trim()) { showToast("Nothing to format."); return; }
         const indentUnit = "  ";
         const formatHtml = input => {
-          const tokens = input.replace(/>\s*</g, ">\n<").split(/\n/).flatMap(line => line.match(/<[^>]+>|[^<]+/g) || []);
-          const out = []; let depth = 0;
-          const voids = /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i;
-          for (const raw of tokens) {
-            const token = raw.trim(); if (!token) continue;
-            if (/^<\//.test(token)) depth = Math.max(0, depth - 1);
-            if (/^<!|^<\?/.test(token)) { out.push(indentUnit.repeat(depth) + token); continue; }
-            out.push(indentUnit.repeat(depth) + token);
-            const opening = token.match(/^<([a-z][\w:-]*)\b[^>]*>$/i);
-            if (opening && !/\/\s*>$/.test(token) && !voids.test(opening[1]) && !/^<(?:script|style)\b/i.test(token)) depth++;
+          const voidTags = new Set(["area","base","br","col","embed","hr","img","input","link","meta","param","source","track","wbr"]);
+          const blockTags = new Set(["address","article","aside","blockquote","body","dd","details","dialog","div","dl","dt","fieldset","figcaption","figure","footer","form","h1","h2","h3","h4","h5","h6","head","header","hgroup","hr","html","li","main","menu","nav","ol","p","section","table","tbody","td","tfoot","th","thead","tr","ul"]);
+          const rawTags = new Set(["pre","textarea","script","style"]);
+          const tokens = [];
+          const findTagEnd = start => {
+            let quote="";
+            for(let i=start+1;i<input.length;i++){
+              const ch=input[i];
+              if(quote){if(ch===quote)quote="";continue;}
+              if(ch==="\""||ch==="'"){quote=ch;continue;}
+              if(ch===">")return i;
+            }
+            return -1;
+          };
+          for(let i=0;i<input.length;){
+            if(input.startsWith("<!--",i)){
+              const close=input.indexOf("-->",i+4),end=close<0?input.length:close+3;
+              tokens.push({type:"special",text:input.slice(i,end)});i=end;continue;
+            }
+            if(input[i]==="<"){
+              const end=findTagEnd(i);
+              if(end>=0){
+                const tagText=input.slice(i,end+1);
+                const match=tagText.match(/^<\s*([A-Za-z][\w:-]*)\b/);
+                if(match&&!/^<\s*\//.test(tagText)&&rawTags.has(match[1].toLowerCase())&&!/\/\s*>$/.test(tagText)){
+                  const closePattern=new RegExp("</\\s*"+match[1]+"\\s*>","ig");
+                  closePattern.lastIndex=end+1;
+                  const close=closePattern.exec(input);
+                  const rawEnd=close?close.index+close[0].length:input.length;
+                  tokens.push({type:"raw",text:input.slice(i,rawEnd)});i=rawEnd;continue;
+                }
+                tokens.push({type:/^<\s*!|^<\s*\?/.test(tagText)?"special":"tag",text:tagText});
+                i=end+1;continue;
+              }
+            }
+            const next=input.indexOf("<",i),end=next<0?input.length:next;
+            if(end===i){tokens.push({type:"text",text:"<"});i++;}else{tokens.push({type:"text",text:input.slice(i,end)});i=end;}
           }
-          return out.join("\n") + "\n";
+          const output=[];
+          let line="",depth=0;
+          const indent=()=>"  ".repeat(Math.max(0,depth));
+          const flushLine=()=>{
+            if(line && !/^\s*$/.test(line))output.push(line);
+            line="";
+          };
+          for(const token of tokens){
+            if(token.type==="special"||token.type==="raw"){
+              flushLine();
+              output.push(indent()+token.text);
+              continue;
+            }
+            if(token.type==="tag"){
+              const closing=token.text.match(/^<\s*\/\s*([A-Za-z][\w:-]*)/);
+              const opening=token.text.match(/^<\s*([A-Za-z][\w:-]*)\b/);
+              const name=(closing?.[1]||opening?.[1]||"").toLowerCase();
+              const selfClosing=/\/\s*>$/.test(token.text);
+              if(closing&&blockTags.has(name)){
+                flushLine();
+                depth=Math.max(0,depth-1);
+                output.push(indent()+token.text);
+              }else if(opening&&blockTags.has(name)){
+                flushLine();
+                output.push(indent()+token.text);
+                if(!selfClosing&&!voidTags.has(name))depth++;
+              }else{
+                line+=token.text;
+              }
+              continue;
+            }
+            line+=token.text;
+          }
+          flushLine();
+          return output.join("\n")+"\n";
         };
         const formatBraces = (input, allowRegex = false) => {
           let out = "", depth = 0, line = "", quote = "", escaped = false, lineComment = false, blockComment = false, parenDepth = 0;

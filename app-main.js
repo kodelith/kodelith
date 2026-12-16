@@ -2183,7 +2183,7 @@ async function sendAiMessage(event) {
           return out.join("\n") + "\n";
         };
         const formatBraces = (input, allowRegex = false) => {
-          let out = "", depth = 0, line = "", quote = "", escaped = false, lineComment = false, blockComment = false;
+          let out = "", depth = 0, line = "", quote = "", escaped = false, lineComment = false, blockComment = false, parenDepth = 0;
           const isRegexStart = index => {
             let previous=index-1;
             while(previous>=0 && /\s/.test(input[previous]))previous--;
@@ -2221,9 +2221,11 @@ async function sendAiMessage(event) {
               if(end>i){line+=input.slice(i,end);i=end-1;continue;}
             }
             if (ch === "/" && next === "*") { line += ch+next; i++; blockComment=true; continue; }
+            if (ch === "(") { parenDepth++; line+=ch; continue; }
+            if (ch === ")") { parenDepth=Math.max(0,parenDepth-1); line+=ch; continue; }
             if (ch === "{") { line=line.trimEnd(); line += " {"; flush(); depth++; continue; }
             if (ch === "}") { flush(); depth=Math.max(0,depth-1); line="}"; if (next !== ";" && next !== "," && next !== ")" && next !== "]") flush(); continue; }
-            if (ch === ";") { line += ch; flush(); continue; }
+            if (ch === ";") { line += ch; if(parenDepth===0)flush(); continue; }
             if (ch === "\n" || ch === "\r") { flush(); continue; }
             line += ch;
           }

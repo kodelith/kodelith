@@ -864,6 +864,7 @@ button.addEventListener("click", () => {
         // Preserve the outgoing account's recovery copy, but never use its workspace
         // as the incoming account's guest/local workspace.
         if (switchingFromOtherAccount) {
+          saveEditorValue();
           writeCloudCache(previousCloudUserId, state);
           void writeDeviceBackup("cloud:" + previousCloudUserId, state);
         }

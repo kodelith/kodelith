@@ -4085,9 +4085,18 @@ async function sendAiMessage(event) {
       }
       async function deleteProject(id) {
         const p=state.projects[id];if(!p)return;
+        if(state.activeProject===id&&p.activeFile&&p.activeFile===elements.editor.dataset.file)saveEditorValue();
+        const ownerId=cloudUser?.id||"";
+        const snapshot=JSON.stringify({name:p.name,files:p.files,activeFile:p.activeFile,openFiles:p.openFiles,folders:p.folders||[]});
         const ok=await askForConfirmation({title:"Delete project?",description:`Delete "${p.name}" and all its files?`,note:"This moves the project to Settings → Bin. You can restore it later.",confirmText:"Delete project",destructive:true});
-        if(!ok||!state.projects[id])return;
-        try{await addTrashItem({kind:"project",project_id:id,project_name:p.name,project_data:{files:p.files,activeFile:p.activeFile,openFiles:p.openFiles}});}catch(error){showToast("Project was not deleted because its Bin backup could not be saved.");return;}
+        if(!ok||state.projects[id]!==p||(cloudUser?.id||"")!==ownerId)return;
+        let projectData;
+        try{projectData=JSON.parse(snapshot);await addTrashItem({kind:"project",project_id:id,project_name:p.name,project_data:projectData});}
+        catch(error){showToast("Project was not deleted because its Bin backup could not be saved.");return;}
+        if(state.projects[id]!==p||(cloudUser?.id||"")!==ownerId||JSON.stringify({name:p.name,files:p.files,activeFile:p.activeFile,openFiles:p.openFiles,folders:p.folders||[]})!==snapshot) {
+          showToast("The project changed during backup. It was kept; check the Bin for the recovery copy.");
+          return;
+        }
         delete state.projects[id];if(state.activeProject===id)state.activeProject=Object.keys(state.projects)[0]||"";
         elements.editor.dataset.file="";render();if(cloudUser&&cloudReady)saveCloudProjects();else scheduleSave();if(typeof scheduleOrbitContextSync==="function")scheduleOrbitContextSync();showToast("Project deleted. Find it in Settings → Bin for 7 days.");
       }

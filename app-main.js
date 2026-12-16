@@ -1498,32 +1498,51 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
       }
 
       async function deleteFile(file) {
-        const project=currentProject();
+        const projectId=state.activeProject,project=currentProject(),ownerId=cloudUser?.id||"";
         if(!project || !Object.hasOwn(project.files,file)) return;
+        if(project.activeFile===file&&elements.editor.dataset.file===file)saveEditorValue();
+        const originalContent=project.files[file];
         const ok=await askForConfirmation({title:"Delete this file?",description:`Delete "${file}" from this project?`,note:"This moves the file to Settings → Bin. You can restore it later.",confirmText:"Delete file",destructive:true});
-        if(!ok||!Object.hasOwn(project.files,file))return;
-        const fileContent=String(project.files[file]??"");
-        try { await addTrashItem({kind:"file",project_id:state.activeProject,project_name:project.name,file_name:file,content:fileContent}); }
+        if(!ok||state.projects[projectId]!==project||(cloudUser?.id||"")!==ownerId||!Object.hasOwn(project.files,file)||project.files[file]!==originalContent)return;
+        let trashBackup;
+        try { trashBackup=await addTrashItem({kind:"file",project_id:projectId,project_name:project.name,file_name:file,content:String(originalContent??"")}); }
         catch(error) { console.error("Kodelith Bin backup failed:",error); showToast("The file was not deleted because its Bin backup could not be saved."); return; }
-        fileDeletionUndo.push({projectId:state.activeProject,file,content:project.files[file],openFiles:[...project.openFiles],activeFile:project.activeFile});fileDeletionRedo.length=0;
+        // The user may have switched accounts or changed the file while the Bin
+        // request was in flight. Keep both copies rather than deleting changed data.
+        if(state.projects[projectId]!==project||(cloudUser?.id||"")!==ownerId||!Object.hasOwn(project.files,file)||project.files[file]!==originalContent) {
+          showToast("The workspace changed during backup. The file was kept; check the Bin for its recovery copy.");
+          return;
+        }
+        fileDeletionUndo.push({projectId,file,content:originalContent,openFiles:[...project.openFiles],activeFile:project.activeFile,trashBackup});fileDeletionRedo.length=0;
         delete project.files[file];project.openFiles=project.openFiles.filter(x=>x!==file);
         if(project.activeFile===file){project.activeFile=project.openFiles.at(-1)||Object.keys(project.files)[0]||"";elements.editor.dataset.file="";}
         render();scheduleSave();if(typeof scheduleOrbitContextSync==="function")scheduleOrbitContextSync();showToastWithUndo(`Deleted ${file}`);
       }
 
       async function removeFileTrashAfterUndo(entry) {
-        if(cloudUser&&supabaseClient&&cloudReady) {
-          const {data}=await supabaseClient.from("trash_items").select("id,deleted_at").eq("user_id",cloudUser.id).eq("kind","file").eq("project_id",String(entry.projectId)).eq("file_name",entry.file).order("deleted_at",{ascending:false}).limit(1);
-          if(data&&data[0]) await supabaseClient.from("trash_items").delete().eq("id",data[0].id).eq("user_id",cloudUser.id);
-        } else {
-          const items=readLocalTrash();const index=items.findIndex(item=>item.kind==="file"&&String(item.project_id)===String(entry.projectId)&&item.file_name===entry.file);if(index>=0){items.splice(index,1);writeLocalTrash(items);}
+        const backup=entry.trashBackup;
+        if(!backup)return;
+        if(backup.local) {
+          if((cloudUser?.id||"")!==backup.userId)return;
+          const items=readLocalTrash(),index=items.findIndex(item=>item.local_id===backup.localId);
+          if(index>=0){items.splice(index,1);writeLocalTrash(items);}
+          return;
         }
+        if(!backup.id||!cloudUser||cloudUser.id!==backup.userId||!supabaseClient||!cloudReady)return;
+        const {error}=await supabaseClient.from("trash_items").delete().eq("id",backup.id).eq("user_id",backup.userId);
+        if(error)throw error;
       }
       function restoreDeletedFile(entry) {
-        void removeFileTrashAfterUndo(entry);
-        const p=state.projects[entry.projectId];if(!p||Object.hasOwn(p.files,entry.file))return false;
-        p.files[entry.file]=entry.content;p.openFiles=[...entry.openFiles].filter(f=>Object.hasOwn(p.files,f));if(!p.openFiles.includes(entry.file))p.openFiles.push(entry.file);
-        p.activeFile=entry.file;if(state.activeProject===entry.projectId)elements.editor.dataset.file="";render();scheduleSave();return true;
+        const p=state.projects[entry.projectId];
+        if(!p||Object.hasOwn(p.files,entry.file))return false;
+        p.files[entry.file]=entry.content;
+        p.openFiles=[...entry.openFiles].filter(f=>Object.hasOwn(p.files,f));
+        if(!p.openFiles.includes(entry.file))p.openFiles.push(entry.file);
+        p.activeFile=entry.file;
+        if(state.activeProject===entry.projectId)elements.editor.dataset.file="";
+        render();scheduleSave();
+        void removeFileTrashAfterUndo(entry).catch(error=>console.warn("Restored file remains in the Bin because its backup could not be removed:",error));
+        return true;
       }
       function undoOrbit() {
         const entry=fileDeletionUndo.pop();if(entry){if(restoreDeletedFile(entry)){fileDeletionRedo.push(entry);showToast("File restored.");}return;}
@@ -2871,12 +2890,15 @@ async function sendAiMessage(event) {
       async function addTrashItem(item) {
         const record={...item,deleted_at:new Date().toISOString(),expires_at:new Date(Date.now()+7*86400000).toISOString()};
         if(cloudUser && cloudReady && supabaseClient) {
-          const {error}=await supabaseClient.from("trash_items").insert({user_id:cloudUser.id,kind:record.kind,project_id:String(record.project_id),project_name:record.project_name,file_name:record.file_name||null,content:record.content??null,project_data:record.project_data??null,deleted_at:record.deleted_at,expires_at:record.expires_at});
+          const ownerId=cloudUser.id,client=supabaseClient;
+          const {data,error}=await client.from("trash_items").insert({user_id:ownerId,kind:record.kind,project_id:String(record.project_id),project_name:record.project_name,file_name:record.file_name||null,content:record.content??null,project_data:record.project_data??null,deleted_at:record.deleted_at,expires_at:record.expires_at}).select("id").single();
           if(error) throw error;
-        } else {
-          const items=readLocalTrash(); items.unshift({...record,local_id:crypto.randomUUID()});
-          if(!writeLocalTrash(items)) throw new Error("Browser storage is full or unavailable; the Bin backup could not be saved.");
+          return {local:false,id:data?.id||"",userId:ownerId};
         }
+        const localId=crypto.randomUUID();
+        const items=readLocalTrash(); items.unshift({...record,local_id:localId});
+        if(!writeLocalTrash(items)) throw new Error("Browser storage is full or unavailable; the Bin backup could not be saved.");
+        return {local:true,localId,userId:cloudUser?.id||""};
       }
       function formatTrashDate(value) {
         const date=new Date(value); return Number.isNaN(date.getTime())?"Unknown":date.toLocaleString();
@@ -3921,10 +3943,24 @@ async function sendAiMessage(event) {
         elements.editor.dataset.file="";render();scheduleSave();buildPreview();return true;
       }
       async function deleteExplorerFolder(folderPath) {
-        const project=currentProject();const files=Object.keys(project.files).filter(f=>f.startsWith(folderPath+"/"));
+        const projectId=state.activeProject,project=currentProject(),ownerId=cloudUser?.id||"";
+        if(!project)return;
+        const files=Object.keys(project.files).filter(f=>f.startsWith(folderPath+"/"));
+        const snapshot=Object.fromEntries(files.map(file=>[file,project.files[file]]));
         const ok=await askForConfirmation({title:"Delete folder?",description:"Delete "+folderPath+" and its "+files.length+" file(s)?",note:"Files are moved to Settings → Bin when supported.",confirmText:"Delete folder",destructive:true});
-        if(!ok)return;
-        for(const file of files){try{await addTrashItem({kind:"file",project_id:state.activeProject,project_name:project.name,file_name:file,content:String(project.files[file]??"")});}catch(error){console.error("Kodelith folder Bin backup failed:",error);showToast("Folder was not deleted because its Bin backup failed. No folder files were removed.");return;}}
+        if(!ok||state.projects[projectId]!==project||(cloudUser?.id||"")!==ownerId)return;
+        for(const file of files){
+          if(state.projects[projectId]!==project||(cloudUser?.id||"")!==ownerId||project.files[file]!==snapshot[file]) {
+            showToast("The workspace changed during backup. No folder files were removed; check the Bin for recovery copies.");
+            return;
+          }
+          try{await addTrashItem({kind:"file",project_id:projectId,project_name:project.name,file_name:file,content:String(snapshot[file]??"")});}
+          catch(error){console.error("Kodelith folder Bin backup failed:",error);showToast("Folder was not deleted because its Bin backup failed. No folder files were removed.");return;}
+        }
+        if(state.projects[projectId]!==project||(cloudUser?.id||"")!==ownerId||files.some(file=>project.files[file]!==snapshot[file])) {
+          showToast("The workspace changed during backup. No folder files were removed; check the Bin for recovery copies.");
+          return;
+        }
         for(const file of files)delete project.files[file];
         project.openFiles=project.openFiles.filter(f=>!f.startsWith(folderPath+"/"));
         if(project.activeFile.startsWith(folderPath+"/"))project.activeFile=Object.keys(project.files)[0]||"";

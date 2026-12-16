@@ -3891,7 +3891,7 @@ async function sendAiMessage(event) {
         project.folders=project.folders.filter(f=>!folders.includes(f));for(const f of folders)project.folders.push(next+f.slice(oldPath.length));
         elements.editor.dataset.file="";render();scheduleSave();buildPreview();return true;
       }
-      function unwrapExplorerFolder(folderPath) {
+      async function unwrapExplorerFolder(folderPath) {
         const project=currentProject();
         const prefix=folderPath+"/";
         const files=Object.keys(project.files).filter(file=>file.startsWith(prefix));
@@ -3916,7 +3916,7 @@ async function sendAiMessage(event) {
             return false;
           }
         }
-        const ok=confirm("Remove folder '"+folderPath+"' but keep all its files and subfolders in '"+(parent||"the project root")+"'. Continue?");
+        const ok=await askForConfirmation({title:"Remove folder but keep contents?",description:"Remove "+folderPath+" and move its files and subfolders into "+(parent||"the project root")+".",note:"Nothing will be sent to Bin. Existing files will be preserved.",confirmText:"Remove folder",destructive:false});
         if(!ok)return false;
         for(const [source,target] of movedFiles){project.files[target]=project.files[source];delete project.files[source];}
         project.openFiles=project.openFiles.map(file=>file.startsWith(prefix)?parentPrefix+file.slice(prefix.length):file);

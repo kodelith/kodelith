@@ -3302,7 +3302,7 @@ async function sendAiMessage(event) {
       async function writePresenceHeartbeat() {
         const userId = cloudUser && cloudUser.id;
         if (!userId || !supabaseClient || !navigator.onLine) return;
-        const { error } = await supabaseClient.from("user_presence").upsert({ user_id: userId }, { onConflict: "user_id" });
+        const { error } = await supabaseClient.from("user_presence").upsert({ user_id: userId, last_seen_at: new Date().toISOString() }, { onConflict: "user_id" });
         if (error) throw error;
       }
       function updateFriendPresenceLabels() {

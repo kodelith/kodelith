@@ -2182,8 +2182,32 @@ async function sendAiMessage(event) {
           }
           return out.join("\n") + "\n";
         };
-        const formatBraces = input => {
+        const formatBraces = (input, allowRegex = false) => {
           let out = "", depth = 0, line = "", quote = "", escaped = false, lineComment = false, blockComment = false;
+          const isRegexStart = index => {
+            let previous=index-1;
+            while(previous>=0 && /\\s/.test(input[previous]))previous--;
+            if(previous<0 || /[=([{,:;!&|?+*%~^<>-]/.test(input[previous]))return true;
+            const word=input.slice(0,index).match(/([A-Za-z_$][\\w$]*)\\s*$/)?.[1];
+            return ["return","throw","case","delete","void","typeof","yield","await","in","of","instanceof"].includes(word);
+          };
+          const consumeRegex = start => {
+            let inClass=false,escapedSlash=false;
+            for(let end=start+1;end<input.length;end++){
+              const current=input[end];
+              if(current==="\\n"||current==="\\r")return -1;
+              if(escapedSlash){escapedSlash=false;continue;}
+              if(current==="\\\\"){escapedSlash=true;continue;}
+              if(current==="["){inClass=true;continue;}
+              if(current==="]"){inClass=false;continue;}
+              if(current==="/"&&!inClass){
+                end++;
+                while(end<input.length && /[A-Za-z]/.test(input[end]))end++;
+                return end;
+              }
+            }
+            return -1;
+          };
           const flush = () => { const value = line.trim(); if (value) out += indentUnit.repeat(Math.max(0, depth)) + value + "\n"; line = ""; };
           for (let i=0;i<input.length;i++) {
             const ch=input[i], next=input[i+1];
@@ -2192,6 +2216,10 @@ async function sendAiMessage(event) {
             if (quote) { line += ch; if (escaped) escaped=false; else if (ch === "\\") escaped=true; else if (ch === quote) quote=""; continue; }
             if (ch === "'" || ch === '"' || ch === "`") { quote=ch; line+=ch; continue; }
             if (ch === "/" && next === "/") { line += ch+next; i++; lineComment=true; continue; }
+            if (allowRegex && ch === "/" && next !== "*" && isRegexStart(i)) {
+              const end=consumeRegex(i);
+              if(end>i){line+=input.slice(i,end);i=end-1;continue;}
+            }
             if (ch === "/" && next === "*") { line += ch+next; i++; blockComment=true; continue; }
             if (ch === "{") { line=line.trimEnd(); line += " {"; flush(); depth++; continue; }
             if (ch === "}") { flush(); depth=Math.max(0,depth-1); line="}"; if (next !== ";" && next !== "," && next !== ")" && next !== "]") flush(); continue; }
@@ -2203,7 +2231,7 @@ async function sendAiMessage(event) {
         };
         let formatted = source;
         if (language === "html") formatted = formatHtml(source);
-        else if (["css","js","javascript","c","cpp"].includes(language)) formatted = formatBraces(source);
+        else if (["css","js","javascript","c","cpp"].includes(language)) formatted = formatBraces(source, language === "js" || language === "javascript");
         else { showToast("Formatting is not supported for this file type."); return; }
         if (formatted !== source) {
           if (codeMirror && typeof codeMirror.setValue === "function") {

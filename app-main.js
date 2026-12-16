@@ -799,7 +799,9 @@ button.addEventListener("click", () => {
             }
           } finally {
             cloudSaveRunning = false;
-            if (cloudSaveDirty && cloudUser?.id === userId) void saveCloudProjects();
+            // A save queued by a newly switched account must not be stranded behind
+            // the previous account's in-flight request.
+            if (cloudSaveDirty && cloudUser?.id && cloudReady) void saveCloudProjects();
           }
         })();
         return cloudSaveQueue;
@@ -844,6 +846,8 @@ button.addEventListener("click", () => {
       }
 
             let cloudLoading = false;
+      let cloudLoadingUserId = "";
+      let cloudLoadGeneration = 0;
 
       async function loadCloudWorkspace(session) {
         if (!session || !session.user) return;
@@ -854,9 +858,19 @@ button.addEventListener("click", () => {
           return;
         }
         if (loadedCloudUserId === userId && cloudReady) return;
-        if (cloudLoading) return;
+        if (cloudLoading && cloudLoadingUserId === userId) return;
+        const previousCloudUserId = cloudUser?.id || "";
+        const switchingFromOtherAccount = Boolean(previousCloudUserId && previousCloudUserId !== userId);
+        // Preserve the outgoing account's recovery copy, but never use its workspace
+        // as the incoming account's guest/local workspace.
+        if (switchingFromOtherAccount) {
+          writeCloudCache(previousCloudUserId, state);
+          void writeDeviceBackup("cloud:" + previousCloudUserId, state);
+        }
+        const loadGeneration = ++cloudLoadGeneration;
         cloudLoading = true;
-        const localWorkspace = state;
+        cloudLoadingUserId = userId;
+        const localWorkspace = switchingFromOtherAccount ? { activeProject: "", projects: {} } : state;
         const cachedWorkspace = readCloudCache(userId);
         const hasCachedProjects = !!cachedWorkspace && Object.keys(cachedWorkspace.projects || {}).length > 0;
         // An empty/stale cloud cache must never replace a workspace that still has local projects.
@@ -884,6 +898,9 @@ button.addEventListener("click", () => {
         }
         try {
           const { data: rows, error: projectError } = await supabaseClient.from("projects").select("id, name, data").order("updated_at", { ascending: false });
+          // Auth sessions can change while this request is in flight. Ignore stale
+          // responses so one account can never overwrite another account's workspace.
+          if (loadGeneration !== cloudLoadGeneration || cloudUser?.id !== userId) return;
           if (projectError) throw projectError;
           if (!Array.isArray(rows)) throw new Error("Project data is unavailable.");
           const projects = {};
@@ -919,6 +936,7 @@ button.addEventListener("click", () => {
           state = (!rows.length && !hasCachedProjects) ? remoteWorkspace : mergePendingWorkspaceEdits(baselineWorkspace,workingWorkspace,remoteWorkspace);
           cloudReady = true;
           cloudLoading = false;
+          cloudLoadingUserId = "";
           elements.accountButton.textContent = "Accounts";
           elements.accountButton.title = `Signed in as ${String(session.user.email||"your account").split("@")[0]}. Click to switch accounts or add another.`;
           elements.accountButton.disabled = false;
@@ -931,7 +949,9 @@ button.addEventListener("click", () => {
           render();
           if (!rows.length || pendingLocalChanges) saveCloudProjects();
         } catch (error) {
+          if (loadGeneration !== cloudLoadGeneration || cloudUser?.id !== userId) return;
           cloudLoading = false;
+          cloudLoadingUserId = "";
           console.error("Could not refresh Kodelith projects from the cloud:",error);
           cloudReady = false;
           elements.accountButton.textContent = "Accounts";
@@ -959,6 +979,9 @@ button.addEventListener("click", () => {
         chatReturnToFriends = false;
         activeChatPeer = null;
         friendRequestRows = [];
+        cloudLoadGeneration += 1;
+        cloudLoading = false;
+        cloudLoadingUserId = "";
         cloudUser = null;
         const unreadDot = document.getElementById("friendsUnreadDot");
         if (unreadDot) unreadDot.hidden = true;
@@ -1998,7 +2021,14 @@ async function sendAiMessage(event) {
             requestAnimationFrame(()=>renderCssColorDecorations(elements.editor.value));
           };
           const commit=()=>{
-            if(committed)return;committed=true;const color=format();
+            if(committed)return;
+            // The document capture listener runs before the input's blur event.
+            // Read a valid manually typed HEX value here so clicking outside applies it.
+            const candidate=hex.value.trim();
+            if(/^#?(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(candidate)) {
+              hsv=rgbToHsv(toRgb(candidate.startsWith("#")?candidate:"#"+candidate));
+            }
+            committed=true;const color=format();
             if(codeMirror)codeMirror.replaceRange(color,codeMirror.posFromIndex(start),codeMirror.posFromIndex(end),"+css-color-picker");
             else elements.editor.setRangeText(color,start,end,"end");
             closePicker();saveEditorValue();
@@ -2014,10 +2044,10 @@ async function sendAiMessage(event) {
           bindRail(hue,n=>{hsv.h=n*360;paint();});
           bindRail(alpha,n=>{hsv.a=1-n;paint();});
           hex.addEventListener("keydown",event=>{
-            if(event.key==="Enter"){const v=hex.value.trim();if(/^#?(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)){hsv=rgbToHsv(toRgb(v.startsWith("#")?v:"#"+v));paint();commit();}else{hex.setCustomValidity("Enter a 3- or 6-digit HEX value.");hex.reportValidity();}}
+            if(event.key==="Enter"){const v=hex.value.trim();if(/^#?(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v)){hsv=rgbToHsv(toRgb(v.startsWith("#")?v:"#"+v));paint();commit();}else{hex.setCustomValidity("Enter a 3- or 6-digit HEX value.");hex.reportValidity();}}
             if(event.key==="Escape"){closePicker();}
           });
-          hex.addEventListener("blur",()=>{if(committed)return;const v=hex.value.trim();if(/^#?(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(v)){hsv=rgbToHsv(toRgb(v.startsWith("#")?v:"#"+v));paint();}});
+          hex.addEventListener("blur",()=>{if(committed)return;const v=hex.value.trim();if(/^#?(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v)){hsv=rgbToHsv(toRgb(v.startsWith("#")?v:"#"+v));paint();}});
           const actions=document.createElement("div");
           actions.style.cssText="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;";
           const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Cancel";
@@ -2311,7 +2341,6 @@ async function sendAiMessage(event) {
           if(typeof content!=="string")return tag;
           linkedScripts.push(content);return "";
         });
-        if(!linkedStyles.length&&typeof files["style.css"]==="string")linkedStyles.push(files["style.css"]);
         if(!linkedScripts.length&&typeof files["script.js"]==="string")linkedScripts.push(files["script.js"]);
         const styleTag = linkedStyles.map(css=>"<style>"+css.replace(/<\/style/gi,"<\\/style")+"</style>").join("") + "<style id=\"kodelith-live-css\"></style>";
         // The preview iframe intentionally has an opaque sandbox origin, so native localStorage is unavailable.
@@ -4820,7 +4849,8 @@ async function sendAiMessage(event) {
         const data = event.data;
         if (!data || typeof data !== "object") return;
         if (data.type === "kodelith-preview-storage") {
-          if (typeof data.projectId !== "string" || !data.projectId || !data.store || typeof data.store !== "object" || Array.isArray(data.store)) return;
+          const activePreviewProjectId = String(state.activeProject || "default");
+          if (data.projectId !== activePreviewProjectId || !data.store || typeof data.store !== "object" || Array.isArray(data.store)) return;
           try {
             const serialized = JSON.stringify(data.store);
             if (serialized.length <= 1500000) localStorage.setItem("kodelith-preview-storage:" + data.projectId, serialized);

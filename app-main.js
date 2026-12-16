@@ -2186,18 +2186,18 @@ async function sendAiMessage(event) {
           let out = "", depth = 0, line = "", quote = "", escaped = false, lineComment = false, blockComment = false;
           const isRegexStart = index => {
             let previous=index-1;
-            while(previous>=0 && /\\s/.test(input[previous]))previous--;
+            while(previous>=0 && /\s/.test(input[previous]))previous--;
             if(previous<0 || /[=([{,:;!&|?+*%~^<>-]/.test(input[previous]))return true;
-            const word=input.slice(0,index).match(/([A-Za-z_$][\\w$]*)\\s*$/)?.[1];
+            const word=input.slice(0,index).match(/([A-Za-z_$][\w$]*)\s*$/)?.[1];
             return ["return","throw","case","delete","void","typeof","yield","await","in","of","instanceof"].includes(word);
           };
           const consumeRegex = start => {
             let inClass=false,escapedSlash=false;
             for(let end=start+1;end<input.length;end++){
               const current=input[end];
-              if(current==="\\n"||current==="\\r")return -1;
+              if(current==="\n"||current==="\r")return -1;
               if(escapedSlash){escapedSlash=false;continue;}
-              if(current==="\\\\"){escapedSlash=true;continue;}
+              if(current==="\\"){escapedSlash=true;continue;}
               if(current==="["){inClass=true;continue;}
               if(current==="]"){inClass=false;continue;}
               if(current==="/"&&!inClass){

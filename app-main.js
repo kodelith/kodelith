@@ -2226,12 +2226,19 @@ async function sendAiMessage(event) {
               const name=(closing?.[1]||opening?.[1]||"").toLowerCase();
               const selfClosing=/\/\s*>$/.test(token.text);
               if(closing&&blockTags.has(name)){
-                flushLine();
+                if(line&&!/^\s*$/.test(line)){
+                  line+=token.text;
+                  flushLine();
+                }else{
+                  line="";
+                  depth=Math.max(0,depth-1);
+                  output.push(indent()+token.text);
+                  continue;
+                }
                 depth=Math.max(0,depth-1);
-                output.push(indent()+token.text);
               }else if(opening&&blockTags.has(name)){
                 flushLine();
-                output.push(indent()+token.text);
+                line=indent()+token.text;
                 if(!selfClosing&&!voidTags.has(name))depth++;
               }else{
                 line+=token.text;

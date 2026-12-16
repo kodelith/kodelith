@@ -3875,6 +3875,7 @@ async function sendAiMessage(event) {
         action("New File",()=>openNameModal({title:"New File",description:"Create a file inside "+folderPath,button:"Create file",placeholder:folderPath+"/page.html",action:createFile}));
         action("New Folder",()=>openNameModal({title:"New Folder",description:"Create a nested folder inside "+folderPath,button:"Create folder",placeholder:folderPath+"/assets",action:createFolder}));
         action("Rename Folder",()=>openNameModal({title:"Rename Folder",description:"Enter the new folder path.",button:"Rename",placeholder:folderPath,action:value=>renameExplorerFolder(folderPath,value)}));
+        action("Remove Folder (Keep Files)",()=>unwrapExplorerFolder(folderPath));
         action("Delete Folder",()=>void deleteExplorerFolder(folderPath));
         document.body.append(menu);const close=e=>{if(!menu.contains(e.target)){menu.remove();document.removeEventListener("pointerdown",close);}};setTimeout(()=>document.addEventListener("pointerdown",close),0);
       }
@@ -3889,6 +3890,44 @@ async function sendAiMessage(event) {
         if(project.activeFile===oldPath||project.activeFile.startsWith(oldPath+"/"))project.activeFile=next+project.activeFile.slice(oldPath.length);
         project.folders=project.folders.filter(f=>!folders.includes(f));for(const f of folders)project.folders.push(next+f.slice(oldPath.length));
         elements.editor.dataset.file="";render();scheduleSave();buildPreview();return true;
+      }
+      function unwrapExplorerFolder(folderPath) {
+        const project=currentProject();
+        const prefix=folderPath+"/";
+        const files=Object.keys(project.files).filter(file=>file.startsWith(prefix));
+        const folders=(project.folders||[]).filter(folder=>folder.startsWith(prefix));
+        const parent=folderPath.includes("/")?folderPath.slice(0,folderPath.lastIndexOf("/")):"";
+        const parentPrefix=parent?parent+"/":"";
+        const movedFiles=files.map(file=>[file,parentPrefix+file.slice(prefix.length)]);
+        const movedFolders=folders.map(folder=>[folder,parentPrefix+folder.slice(prefix.length)]);
+        const moving=new Set(files);
+        const targets=new Set();
+        for(const [,target] of movedFiles){
+          if(targets.has(target)||(Object.hasOwn(project.files,target)&&!moving.has(target))){
+            showToast("Cannot remove this folder because a file with the same name already exists in the parent folder.");
+            return false;
+          }
+          targets.add(target);
+        }
+        const movingFolders=new Set(folders);
+        for(const [,target] of movedFolders){
+          if((project.folders||[]).includes(target)&&!movingFolders.has(target)){
+            showToast("Cannot remove this folder because a subfolder with the same name already exists in the parent folder.");
+            return false;
+          }
+        }
+        const ok=confirm("Remove folder '"+folderPath+"' but keep all its files and subfolders in '"+(parent||"the project root")+"'. Continue?");
+        if(!ok)return false;
+        for(const [source,target] of movedFiles){project.files[target]=project.files[source];delete project.files[source];}
+        project.openFiles=project.openFiles.map(file=>file.startsWith(prefix)?parentPrefix+file.slice(prefix.length):file);
+        if(project.activeFile&&project.activeFile.startsWith(prefix))project.activeFile=parentPrefix+project.activeFile.slice(prefix.length);
+        project.folders=(project.folders||[]).filter(folder=>folder!==folderPath&&!folder.startsWith(prefix));
+        for(const [,target] of movedFolders)project.folders.push(target);
+        project.folders=[...new Set(project.folders)];
+        elements.editor.dataset.file="";
+        render();scheduleSave();buildPreview();
+        showToast("Folder removed. Files and subfolders were kept.");
+        return true;
       }
       async function deleteExplorerFolder(folderPath) {
         const project=currentProject();const files=Object.keys(project.files).filter(f=>f.startsWith(folderPath+"/"));

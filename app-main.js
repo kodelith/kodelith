@@ -1560,8 +1560,41 @@ elements.folderName.textContent = "WORKSPACE"; elements.statusProject.textConten
         }
         if(codeMirror)codeMirror.undo();else document.execCommand("undo");
       }
-      function redoOrbit() {
-        const entry=fileDeletionRedo.pop();if(entry){const p=state.projects[entry.projectId];if(p&&!Object.hasOwn(p.files,entry.file)){delete p.files[entry.file];p.openFiles=p.openFiles.filter(f=>f!==entry.file);if(p.activeFile===entry.file)p.activeFile=Object.keys(p.files)[0];if(state.activeProject===entry.projectId)elements.editor.dataset.file="";fileDeletionUndo.push(entry);render();scheduleSave();showToast("File deletion redone.");}return;}
+      async function redoOrbit() {
+        const entry=fileDeletionRedo.pop();
+        if(entry){
+          const p=state.projects[entry.projectId];
+          if(!p||!Object.hasOwn(p.files,entry.file)){
+            fileDeletionRedo.push(entry);
+            showToast("Redo paused: the project or restored file is no longer available.");
+            return;
+          }
+          if(p.files[entry.file]!==entry.content){
+            fileDeletionRedo.push(entry);
+            showToast("Redo paused: the restored file has changed. Save or review it before deleting it again.");
+            return;
+          }
+          const ownerId=cloudUser?.id||"";
+          let trashBackup;
+          try{
+            trashBackup=await addTrashItem({kind:"file",project_id:entry.projectId,project_name:p.name,file_name:entry.file,content:entry.content});
+          }catch(error){
+            fileDeletionRedo.push(entry);
+            showToast("Redo stopped because a new Bin backup could not be saved.");
+            return;
+          }
+          if(state.projects[entry.projectId]!==p||(cloudUser?.id||"")!==ownerId||p.files[entry.file]!==entry.content){
+            showToast("The workspace changed during backup. The restored file was kept; check the Bin for its recovery copy.");
+            return;
+          }
+          delete p.files[entry.file];
+          p.openFiles=p.openFiles.filter(f=>f!==entry.file);
+          if(p.activeFile===entry.file)p.activeFile=Object.keys(p.files)[0]||"";
+          if(state.activeProject===entry.projectId)elements.editor.dataset.file="";
+          fileDeletionUndo.push({...entry,trashBackup});
+          render();scheduleSave();showToast("File deletion redone.");
+          return;
+        }
         const change=aiChangeRedo.pop();
         if(change){
           const project=state.projects[change.projectId];

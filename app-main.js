@@ -275,6 +275,7 @@ button.addEventListener("click", () => {
             lineWrapping: false,
             foldGutter: true,
             gutters: ["CodeMirror-linenumbers", "CodeMirror-foldgutter"],
+            extraKeys: { "Ctrl-Q": "toggleFold" },
             foldOptions: {
               rangeFinder: window.CodeMirror.fold.combine(
                 window.CodeMirror.fold.brace,

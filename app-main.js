@@ -3314,6 +3314,7 @@ async function sendAiMessage(event) {
         acceptedFriendProfilesById = new Map(profiles.map(profile => [profile.id, profile]));
         if (!ids.length) {
           onlinePresenceById = new Map();
+          lastSeenAtById = new Map();
         } else {
           const { data: presenceRows, error: presenceError } = await supabaseClient
             .from("user_presence").select("user_id,last_seen_at").in("user_id", ids);

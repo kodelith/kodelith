@@ -293,11 +293,11 @@
     .editor-top { grid-column:1 / -1; grid-row:1; }
     .editor-surface { grid-column:1; grid-row:2; position:relative; min-width:0; min-height:220px; display:flex; overflow:hidden; background:var(--bg); }
     .gutter {
-      width: 52px; flex: 0 0 52px; padding: 16px 13px 20px 0; overflow: hidden; color: #858585;
+      width: 44px; flex: 0 0 44px; padding: 8px 10px 12px 0; overflow: hidden; color: #858585;
       text-align: right; white-space: pre; font: 12px/21px "SFMono-Regular", Consolas, "Liberation Mono", monospace;
       user-select: none;
     }
-    .highlight-layer { position:absolute; inset:0 0 0 52px; z-index:1; margin:0; padding:16px 18px 24px 0; overflow:hidden; pointer-events:none; color:#1f1f1f; tab-size:2; white-space:pre; font:12px/21px var(--editor-font-family, 'Droid Sans Mono', monospace); }
+    .highlight-layer { position:absolute; inset:0 0 0 44px; z-index:1; margin:0; padding:8px 12px 12px 0; overflow:hidden; pointer-events:none; color:#1f1f1f; tab-size:2; white-space:pre; font:12px/21px var(--editor-font-family, 'Droid Sans Mono', monospace); }
     .highlight-layer code { font:inherit; }
     .tok-tag,.tok-keyword { color:#0000ff; }
     .tok-attr,.tok-property { color:#e50000; }
@@ -305,7 +305,7 @@
     .tok-comment { color:#008000; font-style:italic; }
     .tok-value,.tok-number { color:#098658; }
     .tok-selector { color:#800000; }
-    .code-editor { position:relative; z-index:2; flex:1; min-width:0; resize:none; padding:16px 18px 24px 0; border:0; border-radius:0; outline:none; overflow:auto; background:transparent; color:transparent; -webkit-text-fill-color:transparent; caret-color:#007acc; tab-size:2; white-space:pre; font:12px/21px "SFMono-Regular",Consolas,monospace; }
+    .code-editor { position:relative; z-index:2; flex:1; min-width:0; resize:none; padding:8px 12px 12px 0; border:0; border-radius:0; outline:none; overflow:auto; background:transparent; color:transparent; -webkit-text-fill-color:transparent; caret-color:#007acc; tab-size:2; white-space:pre; font:12px/21px "SFMono-Regular",Consolas,monospace; }
     .code-editor::selection { background:#add6ff99; -webkit-text-fill-color:transparent; }
     .code-editor:focus { outline:none; }
     /* Always keep native fallback text visible if editor syntax-layer libraries fail to load. */
@@ -654,6 +654,7 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/lib/codemirror.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/theme/eclipse.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/addon/fold/foldgutter.css">
   <style>
     .editor-surface.codemirror-ready .gutter,
     .editor-surface.codemirror-ready .highlight-layer { display:none !important; }
@@ -664,9 +665,9 @@
     }
     .editor-surface.codemirror-ready .CodeMirror-scroll { min-height:100%; }
     .editor-surface.codemirror-ready .CodeMirror-gutters { background:#f3f3f3; border-right:1px solid #e1e1e1; }
-    .editor-surface.codemirror-ready .CodeMirror-linenumber { color:#858585; padding:0 12px 0 8px; }
-    .editor-surface.codemirror-ready .CodeMirror-lines { padding:16px 0 24px; }
-    .editor-surface.codemirror-ready .CodeMirror pre { padding:0 18px 0 4px; font:inherit; }
+    .editor-surface.codemirror-ready .CodeMirror-linenumber { color:#858585; padding:0 8px 0 5px; }
+    .editor-surface.codemirror-ready .CodeMirror-lines { padding:8px 0 12px; }
+    .editor-surface.codemirror-ready .CodeMirror pre { padding:0 12px 0 3px; font:inherit; }
     .editor-surface.codemirror-ready .CodeMirror-cursor { border-left:2px solid #007acc; }
     .editor-surface.codemirror-ready .CodeMirror-selected { background:#add6ff !important; }
     .editor-surface.codemirror-ready .CodeMirror-activeline-background { background:#f7faff; }
@@ -1822,7 +1823,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
         <div class="brand-mark" aria-hidden="true">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
-        <span class="brand-name">Kodelith</span><span class="brand-caption">v1.1.2</span>
+        <span class="brand-name">Kodelith</span><span class="brand-caption" id="appVersion" title="Kodelith release version">v1.2.0</span>
       </div>
       <div class="topbar-spacer"></div>
       
@@ -2362,6 +2363,12 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
           "addon/edit/closebrackets.js",
           "addon/edit/closetag.js",
           "addon/selection/active-line.js",
+          "addon/fold/foldcode.js",
+          "addon/fold/foldgutter.js",
+          "addon/fold/brace-fold.js",
+          "addon/fold/xml-fold.js",
+          "addon/fold/comment-fold.js",
+          "addon/fold/indent-fold.js",
           "addon/hint/show-hint.js"
         ];
         await Promise.all(extras.map(path => loadScript(base + path, 1800)));

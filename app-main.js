@@ -3279,14 +3279,14 @@ async function sendAiMessage(event) {
       }
       function formatFriendLastSeen(value) {
         const timestamp = typeof value === "number" ? value : Date.parse(value || "");
-        if (!Number.isFinite(timestamp)) return "Last seen unavailable";
+        if (!Number.isFinite(timestamp)) return "Last online unavailable";
         const elapsed = Math.max(0, Date.now() - timestamp);
-        if (elapsed < 60000) return "Last seen just now";
-        if (elapsed < 3600000) return "Last seen " + Math.floor(elapsed / 60000) + "m ago";
-        if (elapsed < 86400000) return "Last seen " + Math.floor(elapsed / 3600000) + "h ago";
+        if (elapsed < 60000) return "Last online just now";
+        if (elapsed < 3600000) return "Last online " + Math.floor(elapsed / 60000) + "m ago";
+        if (elapsed < 86400000) return "Last online " + Math.floor(elapsed / 3600000) + "h ago";
         const days = Math.floor(elapsed / 86400000);
-        if (days < 7) return "Last seen " + days + "d ago";
-        return "Last seen " + new Date(timestamp).toLocaleDateString([], { month: "short", day: "numeric" });
+        if (days < 7) return "Last online " + days + "d ago";
+        return "Last online " + new Date(timestamp).toLocaleDateString([], { month: "short", day: "numeric" });
       }
       function updateFriendPresenceLabels() {
         document.querySelectorAll(".friend-person[data-user-id] .friend-presence-status").forEach(status => {

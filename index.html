@@ -665,9 +665,15 @@
     }
     .editor-surface.codemirror-ready .CodeMirror-scroll { min-height:100%; }
     .editor-surface.codemirror-ready .CodeMirror-gutters { background:#f3f3f3; border-right:1px solid #e1e1e1; }
-    .editor-surface.codemirror-ready .CodeMirror-linenumber { color:#858585; padding:0 8px 0 5px; }
-    .editor-surface.codemirror-ready .CodeMirror-lines { padding:8px 0 12px; }
-    .editor-surface.codemirror-ready .CodeMirror pre { padding:0 12px 0 3px; font:inherit; }
+    .editor-surface.codemirror-ready .CodeMirror-linenumber { color:#858585; padding:0 6px 0 4px; }
+    .editor-surface.codemirror-ready .CodeMirror-lines { padding:3px 0 6px; }
+    .editor-surface.codemirror-ready .CodeMirror pre { padding:0 8px 0 2px; font:inherit; }
+     .editor-surface.codemirror-ready .CodeMirror-foldgutter { width:14px; }
+     .editor-surface.codemirror-ready .CodeMirror-foldgutter-open,
+     .editor-surface.codemirror-ready .CodeMirror-foldgutter-folded { width:14px; cursor:pointer; opacity:.72; }
+     .editor-surface.codemirror-ready .CodeMirror-foldgutter-open:hover,
+     .editor-surface.codemirror-ready .CodeMirror-foldgutter-folded:hover { opacity:1; color:var(--accent); }
+     .editor-surface.codemirror-ready .CodeMirror-foldmarker { color:var(--accent); background:var(--panel-soft); border:1px solid var(--line); border-radius:3px; padding:0 4px; text-shadow:none; }
     .editor-surface.codemirror-ready .CodeMirror-cursor { border-left:2px solid #007acc; }
     .editor-surface.codemirror-ready .CodeMirror-selected { background:#add6ff !important; }
     .editor-surface.codemirror-ready .CodeMirror-activeline-background { background:#f7faff; }
@@ -1183,7 +1189,7 @@ body.dark-theme{
 .editor-surface.codemirror-ready .CodeMirror{background:var(--editor-bg);color:var(--text);font:14px/1.5 var(--editor-font-family, 'Droid Sans Mono', monospace)}
 .editor-surface.codemirror-ready .CodeMirror-gutters{background:var(--sidebar-bg);border-right:1px solid var(--line)}
 .editor-surface.codemirror-ready .CodeMirror-linenumber{color:var(--muted);padding:0 12px 0 8px}
-.editor-surface.codemirror-ready .CodeMirror-lines{padding:12px 0 24px}
+.editor-surface.codemirror-ready .CodeMirror-lines{padding:3px 0 6px}.editor-surface.codemirror-ready .CodeMirror-foldgutter{width:14px}.editor-surface.codemirror-ready .CodeMirror-foldmarker{color:var(--accent);background:var(--panel-soft);border:1px solid var(--line);border-radius:3px;padding:0 4px;text-shadow:none}
 .editor-surface.codemirror-ready .CodeMirror pre{font:inherit}
 .editor-surface.codemirror-ready .CodeMirror-cursor{border-left:2px solid var(--text)}
 .editor-surface.codemirror-ready .CodeMirror-selected,.editor-surface.codemirror-ready .CodeMirror-focused .CodeMirror-selected{background:var(--selection-bg)!important}
@@ -2183,7 +2189,7 @@ body.dark-theme .ai-composer textarea{background:var(--editor-bg);color:var(--te
         <div class="settings-row"><div><strong>Deleted work</strong><small>Projects and files stay in the Bin for 7 days before they expire. Restore them any time before expiry.</small></div><button class="settings-tab" id="settingsOpenBin" type="button">Open Bin</button></div>
         <div class="settings-row"><div><strong>Change password</strong><small>Request a one-time PIN from the Operator, then set a new password. PINs expire after 2 minutes.</small></div><button class="settings-tab" id="settingsChangePassword" type="button">Change password</button></div>
         <div class="settings-row"><div><strong>Accounts</strong><small>Add another Kodelith account and switch between saved accounts from the account menu.</small></div><button class="settings-tab" id="settingsManageAccounts" type="button">Manage accounts</button></div>
-        <div class="settings-row"><div><strong>Optimized autocomplete</strong><small>When enabled, HTML tags expand to a three-line block with the cursor inside. Press Enter to accept suggestions. Turn off for compact same-line tags.</small></div><label style="display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:12px"><input id="settingsOptimizedAutocomplete" type="checkbox" checked> On</label></div>
+        <div class="settings-row"><div><strong>Optimized autocomplete</strong><small>When enabled, HTML tags expand to a three-line block with the cursor inside. Press Tab to accept suggestions. Turn off for compact same-line tags.</small></div><label style="display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:12px"><input id="settingsOptimizedAutocomplete" type="checkbox" checked> On</label></div>
         </section>
       <section class="settings-section" id="settingsBinSection" hidden>
         <div class="settings-row"><div><strong>Recently deleted</strong><small>Items are automatically removed after 7 days. Restore puts them back into your workspace.</small></div><button class="settings-tab" id="settingsRefreshBin" type="button">Refresh</button></div>

@@ -406,8 +406,8 @@ button.addEventListener("click", () => {
                     text = tagPrefix + 'img src="" alt="">';
                     cursorOffset = text.indexOf('src=""') + 5;
                   } else if (tag === "input") {
-                    text = tagPrefix + 'input type="text" name="" required>';
-                    cursorOffset = text.indexOf('name=""') + 6;
+                    text = tagPrefix + 'input type="" name="" required>';
+                    cursorOffset = text.indexOf('type=""') + 6;
                   } else if (tag === "form") {
                     text = tagPrefix + 'form action="" method="get"></form>';
                     cursorOffset = text.indexOf('action=""') + 8;
@@ -459,6 +459,28 @@ button.addEventListener("click", () => {
               const line = cm.getLine(cursor.line);
               const before = line.slice(0,cursor.ch);
               const after = line.slice(cursor.ch);
+              // Emmet-style .class shorthand: .hello + Tab creates a classed div.
+              const classAbbreviation = before.match(/(?:^|\\s)\\.([A-Za-z_][\\w-]*)$/);
+              if (classAbbreviation && /^\\s*$/.test(after)) {
+                const abbreviation = classAbbreviation[0].trim();
+                const startCh = cursor.ch - abbreviation.length;
+                const className = classAbbreviation[1];
+                let optimized = true;
+                try { optimized = localStorage.getItem("kodelith-optimized-autocomplete") !== "false"; } catch {}
+                const indent = (line.match(/^\\s*/) || [""])[0];
+                const opening = '<div class="' + className + '">';
+                const snippet = optimized
+                  ? opening + "\\n" + indent + "  \\n" + indent + "</div>"
+                  : opening + "</div>";
+                cm.replaceRange(snippet,{line:cursor.line,ch:startCh},cursor,"+input");
+                cm.setCursor(optimized
+                  ? {line:cursor.line+1,ch:indent.length+2}
+                  : {line:cursor.line,ch:startCh+opening.length});
+                event.preventDefault();event.stopPropagation();
+                saveEditorValue();
+                buildPreview(file);
+                return;
+              }
               const cssLink = before.match(/(?:^|\s)(link:css|\.style\.css)$/i);
               if (cssLink && /^\s*$/.test(after)) {
                 const abbreviation = cssLink[1];

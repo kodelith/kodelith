@@ -985,6 +985,7 @@ button.addEventListener("click", () => {
         setOrbitTheme(savedTheme);
         acceptedFriendProfilesById = new Map();
         onlinePresenceById = new Map();
+        lastSeenAtById = new Map();
         renderPinnedFriendShortcut();
         elements.storageCopy.textContent = "Sign in to save your projects to your account and open them on another device.";
         elements.saveLabel.textContent = "Saved locally";
@@ -2824,6 +2825,7 @@ async function sendAiMessage(event) {
       let friendsPresenceRefreshTimer = null;
       let acceptedFriendProfilesById = new Map();
       let onlinePresenceById = new Map();
+      let lastSeenAtById = new Map();
       let onlineFriendProfile = null;
       const PINNED_FRIEND_STORAGE_KEY = "kodelith-pinned-friend-v1";
       let pinnedFriendIds=[];
@@ -3272,14 +3274,26 @@ async function sendAiMessage(event) {
       async function writePresenceHeartbeat() {
         const userId = cloudUser && cloudUser.id;
         if (!userId || !supabaseClient || !navigator.onLine) return;
-        const { error } = await supabaseClient.from("user_presence").upsert({ user_id: userId }, { onConflict: "user_id" });
+        const { error } = await supabaseClient.from("user_presence").upsert({ user_id: userId, last_seen_at: new Date().toISOString() }, { onConflict: "user_id" });
         if (error) throw error;
+      }
+      function formatFriendLastSeen(value) {
+        const timestamp = typeof value === "number" ? value : Date.parse(value || "");
+        if (!Number.isFinite(timestamp)) return "Last seen unavailable";
+        const elapsed = Math.max(0, Date.now() - timestamp);
+        if (elapsed < 60000) return "Last seen just now";
+        if (elapsed < 3600000) return "Last seen " + Math.floor(elapsed / 60000) + "m ago";
+        if (elapsed < 86400000) return "Last seen " + Math.floor(elapsed / 3600000) + "h ago";
+        const days = Math.floor(elapsed / 86400000);
+        if (days < 7) return "Last seen " + days + "d ago";
+        return "Last seen " + new Date(timestamp).toLocaleDateString([], { month: "short", day: "numeric" });
       }
       function updateFriendPresenceLabels() {
         document.querySelectorAll(".friend-person[data-user-id] .friend-presence-status").forEach(status => {
           const row = status.closest(".friend-person");
-          const online = Boolean(row && onlinePresenceById.has(row.dataset.userId));
-          status.textContent = online ? "● Online" : "○ Offline";
+          const friendId = row?.dataset.userId;
+          const online = Boolean(friendId && onlinePresenceById.has(friendId));
+          status.textContent = online ? "● Online" : "○ " + formatFriendLastSeen(lastSeenAtById.get(friendId));
           status.classList.toggle("online", online);
         });
       }
@@ -3301,21 +3315,24 @@ async function sendAiMessage(event) {
         if (!ids.length) {
           onlinePresenceById = new Map();
         } else {
-          const cutoff = new Date(Date.now() - 75000).toISOString();
           const { data: presenceRows, error: presenceError } = await supabaseClient
-            .from("user_presence").select("user_id,last_seen_at").in("user_id", ids).gte("last_seen_at", cutoff);
+            .from("user_presence").select("user_id,last_seen_at").in("user_id", ids);
           if (presenceError) throw presenceError;
           if (cloudUser?.id !== userId) return;
-          onlinePresenceById = new Map((presenceRows || []).map(row => [row.user_id, Date.parse(row.last_seen_at) || Date.now()]));
+          lastSeenAtById = new Map((presenceRows || []).map(row => [row.user_id, Date.parse(row.last_seen_at)]).filter(([, timestamp]) => Number.isFinite(timestamp)));
+          const onlineCutoff = Date.now() - 75000;
+          onlinePresenceById = new Map([...lastSeenAtById.entries()].filter(([, timestamp]) => timestamp >= onlineCutoff));
         }
         renderOnlineFriendShortcut();
         renderPinnedFriendShortcut();
+        updateFriendPresenceLabels();
       }
       function stopFriendsPresence() {
         if (friendsPresenceRefreshTimer) { clearInterval(friendsPresenceRefreshTimer); friendsPresenceRefreshTimer = null; }
         friendsPresenceUserId = "";
         acceptedFriendProfilesById.clear();
         onlinePresenceById.clear();
+        lastSeenAtById.clear();
         onlineFriendProfile = null;
         renderPinnedFriendShortcut();
         const button = document.getElementById("onlineFriendButton");
@@ -3373,7 +3390,7 @@ async function sendAiMessage(event) {
           const presence=document.createElement("small");
           presence.className="friend-presence-status";
           const online=onlinePresenceById.has(profile.id);
-          presence.textContent=online?"● Online":"○ Offline";
+          presence.textContent=online?"● Online":"○ "+formatFriendLastSeen(lastSeenAtById.get(profile.id));
           if(online)presence.classList.add("online");
           info.append(presence);
         }
@@ -3572,6 +3589,7 @@ async function sendAiMessage(event) {
           const {error}=await supabaseClient.from("friend_messages").insert({sender_id:cloudUser.id,recipient_id:activeChatPeer.id,content});
           if(error)throw error;
           document.getElementById("chatInput").value="";
+          showToast("✓ Message sent");
           await loadChatMessages();
         }catch(error){console.error("Message send failed:",error);showToast(error.message||"Could not send message.");}
         finally{button.disabled=false;button.removeAttribute("aria-busy");button.textContent="Send";document.getElementById("chatInput").focus();}

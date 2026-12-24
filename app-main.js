@@ -273,6 +273,17 @@ button.addEventListener("click", () => {
             theme: "eclipse",
             lineNumbers: true,
             lineWrapping: false,
+            foldGutter: true,
+            gutters: ["CodeMirror-linenumbers", "CodeMirror-foldgutter"],
+            foldOptions: {
+              rangeFinder: window.CodeMirror.fold.combine(
+                window.CodeMirror.fold.brace,
+                window.CodeMirror.fold.xml,
+                window.CodeMirror.fold.comment,
+                window.CodeMirror.fold.indent
+              ),
+              widget: "…"
+            },
             tabSize: 2,
             indentUnit: 2,
             matchBrackets: true,

@@ -5101,6 +5101,14 @@ async function sendAiMessage(event) {
       previewSplitter.addEventListener("pointermove", event => {
         if (!previewDrag || previewDrag.pointerId !== event.pointerId) return;
         const bounds = mainArea.getBoundingClientRect();
+        // Dragging the divider to the far-right edge closes the Preview pane.
+        if (event.clientX >= bounds.right - 28) {
+          previewDrag = null;
+          previewSplitter.classList.remove("dragging");
+          document.getElementById("previewToggle").click();
+          requestAnimationFrame(() => { codeMirror?.refresh(); splitCodeMirror?.refresh(); });
+          return;
+        }
         const editorWidth = Math.max(320, Math.min(bounds.width - 280, event.clientX - bounds.left));
         mainArea.style.gridTemplateColumns = `${editorWidth}px 6px minmax(280px, 1fr)`;
         const percent = Math.round(editorWidth / bounds.width * 100);

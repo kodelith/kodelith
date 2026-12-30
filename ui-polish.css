@@ -18,3 +18,36 @@
   .kl-actions button:hover{filter:brightness(1.1)}
   button:focus-visible{outline:2px solid #6d45d1;outline-offset:2px}
 }
+
+/* ---------- Redesign: Midnight ---------- */
+@media (min-width:901px){
+  body.dark-theme[data-kl="kodelith-dark"]{--bg:#0f1020!important;--panel:#15172b!important;--panel-raised:#1b1e36!important;--panel-soft:#262a49!important;--line:#2b2f50!important;--muted:#9aa0c3!important;--text:#eceeff!important;--accent:#8b6cff!important;--accent-strong:#a78bfa!important}
+  body[data-kl] .topbar{background:var(--panel)!important;height:48px;min-height:48px}
+  body[data-kl] .activity-bar{background:var(--bg)!important;width:52px;flex:0 0 52px;border-right:1px solid var(--line)}
+  body[data-kl] .activity-button{width:100%;height:48px;display:grid;place-items:center;color:var(--muted)}
+  body[data-kl] .activity-button.active{color:var(--accent);box-shadow:inset 3px 0 var(--accent);background:var(--panel)}
+  body[data-kl] .sidebar{background:var(--panel)!important}
+  body[data-kl] .explorer-empty-state ~ *,body[data-kl] .sidebar{font-size:13px}
+  body[data-kl] .editor-top,body[data-kl] .preview-toolbar{background:var(--panel)!important;border-color:var(--line)}
+  body[data-kl] .editor-toolbar{background:transparent;border:0}
+  body[data-kl] .toolbar-button{font-size:12.5px;height:32px;display:inline-flex;align-items:center;gap:6px;color:var(--text)}
+  body[data-kl] .top-action{display:inline-flex;align-items:center;gap:6px;border-radius:8px}
+  body[data-kl] #runButton,body[data-kl] #deployButton{background:linear-gradient(135deg,#7c5cff,#c454e8);border:0;color:#fff}
+  body[data-kl] .statusbar{background:linear-gradient(90deg,#5b3fd6,#8b3fc4)!important;color:#fff}
+  body[data-kl] .editor-surface,body[data-kl] .editor-surface .CodeMirror,body[data-kl] .CodeMirror-gutters{background:var(--bg)!important;border-color:var(--line)!important}
+  body[data-kl] .CodeMirror{font-size:14.5px;line-height:1.65}
+  .kl-i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .activity-button .kl-i{width:23px;height:23px}
+  /* No files: the welcome screen takes the whole workspace */
+  body[data-kl] .main-area:has(#emptyEditor:not([hidden])){grid-template-columns:minmax(0,1fr)!important}
+  body[data-kl] .main-area:has(#emptyEditor:not([hidden])) > :is(.preview-splitter,.preview-area,.preview-bottom-splitter){display:none!important}
+  body[data-kl] .main-area:has(#emptyEditor:not([hidden])) > .editor-surface{grid-column:1/-1!important}
+  body[data-kl] #emptyEditor:not([hidden]){background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--accent) 16%,transparent),transparent 60%)}
+  body[data-kl] .kl-title{font-size:40px;letter-spacing:-.02em}
+}
+@media (min-width:901px){
+  body[data-kl] .main-area > .editor-top{flex-wrap:nowrap;align-items:center;min-height:46px}
+  body[data-kl] .editor-top .tabs{flex:1 1 0;display:flex;align-self:stretch;min-width:0}
+  body[data-kl] .editor-top .editor-toolbar{width:auto;flex:0 0 auto;margin-left:auto}
+}
+@media (min-width:901px){body[data-kl="kodelith-dark"] .toolbar-button.active{background:#2d2660!important;color:#c9bcff!important;border-color:#5b47b8!important}}

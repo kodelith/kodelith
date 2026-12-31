@@ -1976,11 +1976,6 @@ async function sendAiMessage(event) {
           const panel=document.createElement("div");
           panel.className="kodelith-color-picker";
           panel.style.cssText="position:absolute;z-index:100000;top:20px;left:0;width:min(360px,calc(100vw - 32px));padding:10px;background:var(--panel-raised,#252526);color:var(--text,#ddd);border:1px solid var(--line,#555);border-radius:12px;box-shadow:0 12px 36px #0005;display:none;box-sizing:border-box;font:13px system-ui,sans-serif;";
-          panel.addEventListener("pointerdown",event=>event.stopPropagation());
-          panel.addEventListener("pointerup",event=>event.stopPropagation());
-          panel.addEventListener("click",event=>event.stopPropagation());
-          panel.addEventListener("mousedown",event=>event.stopPropagation());
-          panel.addEventListener("touchstart",event=>event.stopPropagation());
           const clamp=n=>Math.max(0,Math.min(1,n));
           const toRgb=hex=>{
             let h=String(hex).replace("#","");
@@ -2042,13 +2037,13 @@ async function sendAiMessage(event) {
             closePicker();saveEditorValue();
           };
           const setFromPoint=event=>{const r=sv.getBoundingClientRect();hsv.s=clamp((event.clientX-r.left)/r.width);hsv.v=1-clamp((event.clientY-r.top)/r.height);paint();};
-          let dragging=false;
-          sv.addEventListener("pointerdown",event=>{dragging=true;sv.setPointerCapture(event.pointerId);setFromPoint(event);event.preventDefault();});
-          sv.addEventListener("pointermove",event=>{if(dragging)setFromPoint(event);});
-          sv.addEventListener("pointerup",event=>{if(!dragging)return;dragging=false;setFromPoint(event);});
-          sv.addEventListener("pointercancel",()=>{dragging=false;});
+          let dragging=false,dragPointerId=null;
+          const stopSvDrag=event=>{if(!dragging||event.pointerId!==dragPointerId)return;setFromPoint(event);dragging=false;dragPointerId=null;window.removeEventListener("pointermove",moveSvDrag,true);window.removeEventListener("pointerup",stopSvDrag,true);window.removeEventListener("pointercancel",cancelSvDrag,true);};
+          const moveSvDrag=event=>{if(dragging&&event.pointerId===dragPointerId)setFromPoint(event);};
+          const cancelSvDrag=event=>{if(event.pointerId!==dragPointerId)return;dragging=false;dragPointerId=null;window.removeEventListener("pointermove",moveSvDrag,true);window.removeEventListener("pointerup",stopSvDrag,true);window.removeEventListener("pointercancel",cancelSvDrag,true);};
+          sv.addEventListener("pointerdown",event=>{dragging=true;dragPointerId=event.pointerId;setFromPoint(event);event.preventDefault();window.addEventListener("pointermove",moveSvDrag,true);window.addEventListener("pointerup",stopSvDrag,true);window.addEventListener("pointercancel",cancelSvDrag,true);});
           const railValue=(rail,event)=>{const r=rail.getBoundingClientRect();return clamp((event.clientY-r.top)/r.height);};
-          const bindRail=(rail,update)=>{let active=false;rail.addEventListener("pointerdown",event=>{active=true;rail.setPointerCapture(event.pointerId);update(railValue(rail,event));event.preventDefault();});rail.addEventListener("pointermove",event=>{if(active)update(railValue(rail,event));});rail.addEventListener("pointerup",event=>{if(active){update(railValue(rail,event));active=false;}});rail.addEventListener("pointercancel",()=>{active=false;});rail.addEventListener("keydown",event=>{if(event.key!=="ArrowUp"&&event.key!=="ArrowDown"&&event.key!=="Home"&&event.key!=="End")return;event.preventDefault();const current=rail===hue?hsv.h/360:hsv.a;const next=event.key==="Home"?0:event.key==="End"?1:clamp(current+(event.key==="ArrowUp"?0.01:-0.01));update(next);});};
+          const bindRail=(rail,update)=>{let active=false,activePointerId=null;const move=event=>{if(active&&event.pointerId===activePointerId)update(railValue(rail,event));};const stop=event=>{if(!active||event.pointerId!==activePointerId)return;update(railValue(rail,event));active=false;activePointerId=null;window.removeEventListener("pointermove",move,true);window.removeEventListener("pointerup",stop,true);window.removeEventListener("pointercancel",cancel,true);};const cancel=event=>{if(event.pointerId!==activePointerId)return;active=false;activePointerId=null;window.removeEventListener("pointermove",move,true);window.removeEventListener("pointerup",stop,true);window.removeEventListener("pointercancel",cancel,true);};rail.addEventListener("pointerdown",event=>{active=true;activePointerId=event.pointerId;update(railValue(rail,event));event.preventDefault();window.addEventListener("pointermove",move,true);window.addEventListener("pointerup",stop,true);window.addEventListener("pointercancel",cancel,true);});rail.addEventListener("keydown",event=>{if(event.key!=="ArrowUp"&&event.key!=="ArrowDown"&&event.key!=="Home"&&event.key!=="End")return;event.preventDefault();const current=rail===hue?hsv.h/360:1-hsv.a;const next=event.key==="Home"?0:event.key==="End"?1:clamp(current+(event.key==="ArrowUp"?0.01:-0.01));update(next);});};
           bindRail(hue,n=>{hsv.h=n*360;paint();});
           bindRail(alpha,n=>{hsv.a=1-n;paint();});
           hex.addEventListener("keydown",event=>{

@@ -1976,11 +1976,11 @@ async function sendAiMessage(event) {
           const panel=document.createElement("div");
           panel.className="kodelith-color-picker";
           panel.style.cssText="position:absolute;z-index:100000;top:20px;left:0;width:min(360px,calc(100vw - 32px));padding:10px;background:var(--panel-raised,#252526);color:var(--text,#ddd);border:1px solid var(--line,#555);border-radius:12px;box-shadow:0 12px 36px #0005;display:none;box-sizing:border-box;font:13px system-ui,sans-serif;";
-          panel.addEventListener("pointerdown",event=>event.stopPropagation(),true);
-          panel.addEventListener("pointerup",event=>event.stopPropagation(),true);
-          panel.addEventListener("click",event=>event.stopPropagation(),true);
-          panel.addEventListener("mousedown",event=>event.stopPropagation(),true);
-          panel.addEventListener("touchstart",event=>event.stopPropagation(),true);
+          panel.addEventListener("pointerdown",event=>event.stopPropagation());
+          panel.addEventListener("pointerup",event=>event.stopPropagation());
+          panel.addEventListener("click",event=>event.stopPropagation());
+          panel.addEventListener("mousedown",event=>event.stopPropagation());
+          panel.addEventListener("touchstart",event=>event.stopPropagation());
           const clamp=n=>Math.max(0,Math.min(1,n));
           const toRgb=hex=>{
             let h=String(hex).replace("#","");

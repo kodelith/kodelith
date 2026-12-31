@@ -2063,11 +2063,12 @@ async function sendAiMessage(event) {
           apply.addEventListener("click",commit);
           actions.append(cancel,apply);panel.append(actions);button.append(panel);paint();
           button.addEventListener("click",event=>{
+            if(panel.contains(event.target))return;
             event.preventDefault();event.stopPropagation();
             if(panel.style.display!=="none"){commit();return;}
             document.querySelectorAll(".kodelith-color-picker").forEach(other=>{if(other!==panel)other.style.display="none";});
             panel.style.display="block";button.setAttribute("aria-expanded","true");cssColorPickerOpen=true;
-            outsidePointerHandler=event=>{if(!panel.contains(event.target)&&event.target!==button)commit();};
+            outsidePointerHandler=event=>{const path=typeof event.composedPath==="function"?event.composedPath():[];const insidePicker=panel.contains(event.target)||path.includes(panel)||path.includes(button);if(!insidePicker)commit();};
             document.addEventListener("pointerdown",outsidePointerHandler,true);
           });
           return button;
